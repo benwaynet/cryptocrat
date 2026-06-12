@@ -1,0 +1,53 @@
+# cryptocrat config — learn + make dinner money
+# Start: $10 paper. Goal: understand the craft. Optional: real $10 later.
+
+mode: paper                 # paper | live (live requires explicit flip in .env)
+
+# Hyperliquid: testnet first. Switch to mainnet only after 1 week of clean paper runs.
+hyperliquid:
+  base_url: https://api.hyperliquid-testnet.xyz
+  account_address: ""       # leave blank in paper mode
+  secret_key: ""            # leave blank in paper mode — set in .env for live
+
+# What we trade (start tiny)
+universe:
+  - BTC
+  - ETH
+  # - SOL                     # uncomment after week 1 if BTC/ETH are stable
+
+# Strategy configuration
+strategies:
+  ema_cross:
+    enabled: true
+    pairs: [BTC]              # BTC only — backtest showed no edge on ETH/SOL
+    timeframe: 4h             # 4h was the only TF with positive expectancy
+    fast_ema: 20              # slower EMAs worked; faster = noise
+    slow_ema: 50
+    atr_period: 14
+    atr_stop_mult: 2.0
+    risk_per_trade_pct: 1.0
+  funding_arb:
+    enabled: false            # turn on in week 2 after EMA is solid
+
+# Risk rails (these are the hard limits — never change at runtime)
+risk:
+  starting_equity_usd: 10.0
+  max_open_positions: 2
+  max_position_size_usd: 5.0
+  max_leverage: 3
+  max_daily_loss_pct: 5.0
+  max_drawdown_pct: 15.0
+  max_trades_per_day: 6
+
+# Telegram (uses TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID from .env)
+telegram:
+  enabled: true
+  digest_hour: 8              # 8am daily digest
+  digest_minute: 0
+  notify_on_trade: true
+  notify_on_error: true
+
+# Storage
+paths:
+  state_db: state.db
+  logs_dir: logs

@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+state.db
+state.db-wal
+state.db-shm
+logs/*.log
+backtests/*.csv
+backtests/*.png
+*.egg-info/
+.pytest_cache/

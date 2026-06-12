@@ -1,0 +1,286 @@
+"""SQLite state — positions, trades, daily PnL, kill-switch events."""
+from __future__ import annotations
+import sqlite3
+import json
+from pathlib import Path
+from datetime import datetime, timezone
+from contextlib import contextmanager
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS positions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    strategy TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,                  -- 'long' | 'short'
+    entry_price REAL NOT NULL,
+    size_usd REAL NOT NULL,
+    stop_loss REAL,
+    entry_at TIMESTAMP NOT NULL,
+    exit_price REAL,
+    exit_at TIMESTAMP,
+    pnl_usd REAL,
+    status TEXT NOT NULL DEFAULT 'open', -- 'open' | 'closed' | 'stopped'
+    metadata TEXT
+);
+CREATE INDEX IF NOT EXISTS pos_status ON positions(status);
+CREATE INDEX IF NOT EXISTS pos_strategy ON positions(strategy);
+
+CREATE TABLE IF NOT EXISTS trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TIMESTAMP NOT NULL,
+    strategy TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    action TEXT NOT NULL,                -- 'open' | 'close' | 'stop'
+    price REAL NOT NULL,
+    size_usd REAL NOT NULL,
+    pnl_usd REAL DEFAULT 0,
+    reason TEXT,
+    metadata TEXT
+);
+CREATE INDEX IF NOT EXISTS trades_ts ON trades(ts);
+
+CREATE TABLE IF NOT EXISTS daily_pnl (
+    date TEXT PRIMARY KEY,               -- 'YYYY-MM-DD'
+    starting_equity REAL NOT NULL,
+    ending_equity REAL NOT NULL,
+    pnl_usd REAL NOT NULL,
+    pnl_pct REAL NOT NULL,
+    n_trades INTEGER NOT NULL,
+    n_wins INTEGER NOT NULL,
+    digest_sent INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS kill_switch_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TIMESTAMP NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT
+);
+
+CREATE TABLE IF NOT EXISTS state_kv (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS reflections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TIMESTAMP NOT NULL,
+    pos_id INTEGER NOT NULL,
+    strategy TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    entry_price REAL NOT NULL,
+    exit_price REAL NOT NULL,
+    pnl_usd REAL NOT NULL,
+    pnl_pct REAL NOT NULL,
+    reason TEXT NOT NULL,
+    lesson TEXT NOT NULL,
+    streak_before INTEGER DEFAULT 0,
+    FOREIGN KEY (pos_id) REFERENCES positions(id)
+);
+CREATE INDEX IF NOT EXISTS reflections_pos ON reflections(pos_id);
+CREATE INDEX IF NOT EXISTS reflections_ts ON reflections(ts);
+"""
+
+
+
+class StateDB:
+    def __init__(self, path: str = "state.db"):
+        self.path = path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _init_schema(self):
+        with self._conn() as c:
+            c.executescript(SCHEMA)
+            # Lock down permissions (Linux only)
+            try:
+                Path(self.path).chmod(0o600)
+            except OSError:
+                pass
+
+    @contextmanager
+    def _conn(self):
+        c = sqlite3.connect(self.path)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA foreign_keys=ON")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+
+    def open_position(self, strategy: str, symbol: str, side: str,
+                      entry_price: float, size_usd: float, stop_loss: float | None,
+                      metadata: dict | None = None) -> int:
+        ts = datetime.now(timezone.utc).isoformat()
+        with self._conn() as c:
+            cur = c.execute(
+                """INSERT INTO positions
+                   (strategy, symbol, side, entry_price, size_usd, stop_loss, entry_at, status, metadata)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
+                (strategy, symbol, side, entry_price, size_usd, stop_loss, ts,
+                 json.dumps(metadata or {}))
+            )
+            pos_id = cur.lastrowid
+            c.execute(
+                """INSERT INTO trades
+                   (ts, strategy, symbol, side, action, price, size_usd, reason, metadata)
+                   VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)""",
+                (ts, strategy, symbol, side, entry_price, size_usd,
+                 f"open_{side}", json.dumps({"pos_id": pos_id, "stop": stop_loss}))
+            )
+            return pos_id
+
+    def close_position(self, pos_id: int, exit_price: float,
+                       pnl_usd: float, reason: str = "close") -> None:
+        ts = datetime.now(timezone.utc).isoformat()
+        with self._conn() as c:
+            row = c.execute("SELECT * FROM positions WHERE id = ?", (pos_id,)).fetchone()
+            if not row:
+                return
+            c.execute(
+                """UPDATE positions SET exit_price=?, exit_at=?, pnl_usd=?, status=?
+                   WHERE id = ?""",
+                (exit_price, ts, pnl_usd, "closed", pos_id)
+            )
+            c.execute(
+                """INSERT INTO trades
+                   (ts, strategy, symbol, side, action, price, size_usd, pnl_usd, reason)
+                   VALUES (?, ?, ?, ?, 'close', ?, ?, ?, ?)""",
+                (ts, row["strategy"], row["symbol"], row["side"],
+                 exit_price, row["size_usd"], pnl_usd, reason)
+            )
+
+    def get_open_positions(self) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT * FROM positions WHERE status = 'open'").fetchall()
+            return [dict(r) for r in rows]
+
+    def has_open_position(self, strategy: str, symbol: str) -> bool:
+        with self._conn() as c:
+            row = c.execute(
+                """SELECT 1 FROM positions
+                   WHERE status='open' AND strategy=? AND symbol=?""",
+                (strategy, symbol)
+            ).fetchone()
+            return row is not None
+
+    def get_open_position(self, strategy: str, symbol: str) -> dict | None:
+        with self._conn() as c:
+            row = c.execute(
+                """SELECT * FROM positions
+                   WHERE status='open' AND strategy=? AND symbol=?""",
+                (strategy, symbol)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_today_pnl(self) -> float:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._conn() as c:
+            row = c.execute(
+                """SELECT COALESCE(SUM(pnl_usd), 0) AS pnl
+                   FROM trades
+                   WHERE action='close' AND date(ts) = ?""",
+                (today,)
+            ).fetchone()
+            return float(row["pnl"]) if row else 0.0
+
+    def get_today_trade_count(self) -> int:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._conn() as c:
+            row = c.execute(
+                """SELECT COUNT(*) AS n FROM trades WHERE date(ts) = ?""",
+                (today,)
+            ).fetchone()
+            return int(row["n"]) if row else 0
+
+    def get_equity(self, starting: float = 10.0) -> float:
+        """Realized PnL from closed trades + unrealized (none, since we mark-to-market on close)."""
+        with self._conn() as c:
+            row = c.execute(
+                "SELECT COALESCE(SUM(pnl_usd), 0) AS pnl FROM positions WHERE status='closed'"
+            ).fetchone()
+            realized = float(row["pnl"]) if row else 0.0
+            return starting + realized
+
+    def record_kill_switch(self, reason: str, details: str = "") -> None:
+        with self._conn() as c:
+            c.execute(
+                """INSERT INTO kill_switch_events (ts, reason, details) VALUES (?, ?, ?)""",
+                (datetime.now(timezone.utc).isoformat(), reason, details)
+            )
+
+    def is_kill_switched(self) -> bool:
+        with self._conn() as c:
+            row = c.execute("SELECT value FROM state_kv WHERE key='kill_switch'").fetchone()
+            return bool(row and row["value"] == "1")
+
+    def set_kill_switch(self, on: bool, reason: str = "") -> None:
+        with self._conn() as c:
+            c.execute(
+                """INSERT INTO state_kv (key, value) VALUES ('kill_switch', ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                ("1" if on else "0",)
+            )
+            if on:
+                self.record_kill_switch("kill_switch_on", reason)
+
+    def get_recent_reflections(self, limit: int = 20) -> list[dict]:
+        """Return recent reflection rows newest-first."""
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT * FROM reflections ORDER BY ts DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def add_reflection(
+        self,
+        pos_id: int,
+        strategy: str,
+        symbol: str,
+        side: str,
+        entry_price: float,
+        exit_price: float,
+        pnl_usd: float,
+        pnl_pct: float,
+        reason: str,
+        lesson: str,
+        streak_before: int = 0,
+    ) -> int:
+        ts = datetime.now(timezone.utc).isoformat()
+        with self._conn() as c:
+            cur = c.execute(
+                """INSERT INTO reflections
+                   (ts, pos_id, strategy, symbol, side, entry_price, exit_price,
+                    pnl_usd, pnl_pct, reason, lesson, streak_before)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (ts, pos_id, strategy, symbol, side, entry_price, exit_price,
+                 pnl_usd, pnl_pct, reason, lesson, streak_before),
+            )
+            return cur.lastrowid
+
+    def get_recent_trades(self, limit: int = 20) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT * FROM trades ORDER BY ts DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+
+if __name__ == "__main__":
+    db = StateDB("state.db")
+    pid = db.open_position("ema_cross", "BTC", "long", 64000.0, 2.0, 63500.0)
+    print(f"opened pos #{pid}")
+    db.close_position(pid, 64500.0, 0.0156, "ema_cross_down")
+    print(f"equity: ${db.get_equity():.4f}")
+    print(f"today pnl: ${db.get_today_pnl():.4f}")
+    print(f"open positions: {db.get_open_positions()}")
+    print(f"recent trades: {db.get_recent_trades(5)}")
+    import os
+    os.remove("state.db")
+    os.remove("state.db-wal") if os.path.exists("state.db-wal") else None
+    print("✓ state.db OK (cleaned up)")
