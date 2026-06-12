@@ -4,7 +4,7 @@ Wires together:
   - Hyperliquid data (candles, funding, mids)
   - Strategy (EMA cross)
   - Risk manager
-  - Paper execution (fills at last mid, accounts for fees + slippage)
+  - Execution engine (paper or live)
   - State (SQLite)
   - Telegram notifier
 
@@ -28,7 +28,7 @@ from cryptocrat.data.state import StateDB
 from cryptocrat.strategies.ema_cross import generate_signal
 from cryptocrat.risk.manager import RiskManager
 from cryptocrat.notify.telegram import Notifier
-from cryptocrat.agents.schemas import TraderAction
+from cryptocrat.execution.engine import PaperExecution, LiveExecution
 
 
 # ---------- logging ----------
@@ -43,11 +43,6 @@ logging.basicConfig(
     ],
 )
 log = logging.getLogger("cryptocrat")
-
-
-# ---------- paper execution ----------
-PAPER_FEE_BPS = 5.0     # 0.05% per side (HL taker on limit orders)
-PAPER_SLIPPAGE_BPS = 2.0  # 0.02% adverse on market fills
 
 
 def _log_reflection(state: StateDB, pos: dict, exit_price: float, pnl: float, reason: str) -> None:
@@ -77,40 +72,11 @@ def _log_reflection(state: StateDB, pos: dict, exit_price: float, pnl: float, re
     )
 
 
-def paper_fill_price(mid: float, side: str) -> float:
-    """Simulate a market fill — adverse slippage for the taker."""
-    if side == "long":
-        return mid * (1 + PAPER_SLIPPAGE_BPS / 10_000)
-    elif side == "short":
-        return mid * (1 - PAPER_SLIPPAGE_BPS / 10_000)
-    return mid
-
-
-def check_stop_hit(pos: dict, current_price: float) -> bool:
-    """Returns True if stop loss is hit. Long: price <= stop. Short: price >= stop."""
-    if pos["stop_loss"] is None:
-        return False
-    if pos["side"] == "long":
-        return current_price <= pos["stop_loss"]
-    elif pos["side"] == "short":
-        return current_price >= pos["stop_loss"]
-    return False
-
-
-def unrealized_pnl(pos: dict, current_price: float) -> float:
-    """Unrealized PnL in USD for an open position."""
-    if pos["side"] == "long":
-        return (current_price - pos["entry_price"]) / pos["entry_price"] * pos["size_usd"]
-    elif pos["side"] == "short":
-        (current_price - pos["entry_price"]) / pos["entry_price"] * pos["size_usd"]
-    return 0.0
-
-
 def run_strategy(
     hl: HyperliquidClient,
     state: StateDB,
     risk: RiskManager,
-    notifier: Notifier,
+    engine,
     cfg,
     strategy_name: str,
     strategy_cfg,
@@ -140,21 +106,9 @@ def run_strategy(
 
             # If we have a position, check stop first
             if open_pos:
-                if check_stop_hit(open_pos, mid):
-                    fill_px = paper_fill_price(mid, open_pos["side"])
-                    pnl = unrealized_pnl(open_pos, fill_px)
-                    pnl -= open_pos["size_usd"] * PAPER_FEE_BPS / 10_000
-                    state.close_position(open_pos["id"], fill_px, pnl, "stop_hit")
-                    _log_reflection(state, open_pos, fill_px, pnl, "stop_hit")
-                    notifier.send(
-                        f"🛑 *STOP HIT* {strategy_name} {symbol}\n"
-                        f"   side: `{open_pos['side']}`\n"
-                        f"   entry: `${open_pos['entry_price']:,.4f}`\n"
-                        f"   exit:  `${fill_px:,.4f}`\n"
-                        f"   pnl:   `${pnl:+.4f}`\n"
-                        f"   equity: `${state.get_equity(cfg.risk.starting_equity_usd):.4f}`"
-                    )
-                    log.info(f"{strategy_name} {symbol} stop hit, pnl=${pnl:+.4f}")
+                if engine.check_stop_hit(open_pos, mid):
+                    fill = engine.execute_exit(strategy_name, symbol, open_pos, mid, "stop_hit")
+                    _log_reflection(state, open_pos, fill.price, fill.pnl_usd, "stop_hit")
                     continue
 
             # Generate signal
@@ -181,43 +135,19 @@ def run_strategy(
 
             # EXIT signal
             if sig.is_exit() and open_pos:
-                fill_px = paper_fill_price(mid, open_pos["side"])
-                pnl = unrealized_pnl(open_pos, fill_px)
-                pnl -= open_pos["size_usd"] * PAPER_FEE_BPS / 10_000
-                state.close_position(open_pos["id"], fill_px, pnl, "cross_exit")
-                _log_reflection(state, open_pos, fill_px, pnl, "cross_exit")
-                notifier.send(
-                    f"🔻 *EXIT* {strategy_name} {symbol} (cross down)\n"
-                    f"   entry: `${open_pos['entry_price']:,.4f}`\n"
-                    f"   exit:  `${fill_px:,.4f}`\n"
-                    f"   pnl:   `${pnl:+.4f}`\n"
-                    f"   equity: `${state.get_equity(cfg.risk.starting_equity_usd):.4f}`"
-                )
-                log.info(f"{strategy_name} {symbol} exit on cross, pnl=${pnl:+.4f}")
+                fill = engine.execute_exit(strategy_name, symbol, open_pos, mid, "cross_exit")
+                _log_reflection(state, open_pos, fill.price, fill.pnl_usd, "cross_exit")
                 continue
 
             # ENTRY signal
             if sig.is_entry() and not open_pos:
                 final_size = verdict.capped_size_usd
-                fill_px = paper_fill_price(mid, sig.side)
-                state.open_position(
-                    strategy_name, symbol, sig.side, fill_px, final_size, sig.stop_loss,
-                    metadata={"reason": sig.reason}
-                )
-                notifier.send(
-                    f"🟢 *ENTRY* {strategy_name} {symbol} ({sig.reason})\n"
-                    f"   side:  `long`\n"
-                    f"   entry: `${fill_px:,.4f}`\n"
-                    f"   stop:  `${sig.stop_loss:,.4f}`\n"
-                    f"   size:  `${final_size:.2f}`\n"
-                    f"   equity: `${state.get_equity(cfg.risk.starting_equity_usd):.4f}`"
-                )
-                log.info(f"{strategy_name} {symbol} ENTRY long @ {fill_px:.4f} size=${final_size:.2f}")
+                engine.execute_entry(strategy_name, symbol, sig, final_size, mid)
 
         except Exception as e:
             log.exception(f"{strategy_name} {symbol} tick failed: {e}")
             if cfg.telegram.notify_on_error:
-                notifier.send_sync(f"⚠️ `{strategy_name} {symbol}` error: `{e}`")
+                engine.notifier.send_sync(f"⚠️ `{strategy_name} {symbol}` error: `{e}`")
 
 
 def main():
@@ -247,6 +177,8 @@ def main():
         on_kill_switch=lambda r: notifier.send_sync(f"🚨 *KILL SWITCH* tripped\n   {r}"),
     )
 
+    engine = LiveExecution(state, notifier, cfg) if cfg.mode == "live" else PaperExecution(state, notifier, cfg)
+
     # Initial test message
     notifier.send_sync(
         f"🤖 *cryptocrat online* (mode={cfg.mode})\n"
@@ -264,13 +196,25 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
 
+    # Health check before first tick
+    if not hl.ping():
+        log.error("Hyperliquid API unreachable on startup — aborting")
+        notifier.send_sync("🚨 *cryptocrat* aborting: Hyperliquid API unreachable on startup")
+        return
+
     # Main loop
     tick = 0
     while running:
         try:
             tick += 1
             log.debug(f"--- tick {tick} ---")
-            run_strategy(hl, state, risk, notifier, cfg, "ema_cross", cfg.strategies.ema_cross)
+
+            if not hl.ping():
+                log.warning("Hyperliquid API unreachable this tick — skipping")
+                if cfg.telegram.notify_on_error:
+                    notifier.send_sync("⚠️ Hyperliquid API unreachable — skipping this tick")
+            else:
+                run_strategy(hl, state, risk, engine, cfg, "ema_cross", cfg.strategies.ema_cross)
         except Exception as e:
             log.exception(f"main loop error: {e}")
             if cfg.telegram.notify_on_error:

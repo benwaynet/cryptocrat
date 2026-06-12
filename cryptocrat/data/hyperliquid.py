@@ -1,23 +1,65 @@
 """Hyperliquid data adapter — public read-only endpoints, no auth required for market data."""
 from __future__ import annotations
 import time
+import logging
 import httpx
 import pandas as pd
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 
 class HyperliquidClient:
     """Thin wrapper around HL's POST /info endpoint. Testnet by default."""
 
-    def __init__(self, base_url: str = "https://api.hyperliquid-testnet.xyz"):
+    def __init__(
+        self,
+        base_url: str = "https://api.hyperliquid-testnet.xyz",
+        max_retries: int = 3,
+        backoff_seconds: float = 1.0,
+    ):
         self.base_url = base_url.rstrip("/")
         self._client = httpx.Client(timeout=15.0)
+        self.max_retries = max_retries
+        self.backoff_seconds = backoff_seconds
 
     def _post_info(self, payload: dict[str, Any]) -> Any:
-        """All HL info queries are POST to /info with a type discriminator."""
-        r = self._client.post(f"{self.base_url}/info", json=payload)
-        r.raise_for_status()
-        return r.json()
+        """All HL info queries are POST to /info with a type discriminator.
+
+        Retries on transient HTTP errors with exponential backoff.
+        """
+        url = f"{self.base_url}/info"
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                r = self._client.post(url, json=payload)
+                r.raise_for_status()
+                return r.json()
+            except httpx.HTTPStatusError as exc:
+                # 5xx or 429 are retryable
+                if exc.response.status_code in (429, 502, 503, 504) and attempt < self.max_retries:
+                    wait = self.backoff_seconds * (2 ** (attempt - 1))
+                    log.warning(f"HL transient {exc.response.status_code} on attempt {attempt}, retrying in {wait}s")
+                    time.sleep(wait)
+                else:
+                    raise
+            except httpx.RequestError as exc:
+                if attempt < self.max_retries:
+                    wait = self.backoff_seconds * (2 ** (attempt - 1))
+                    log.warning(f"HL request error on attempt {attempt}: {exc}, retrying in {wait}s")
+                    time.sleep(wait)
+                else:
+                    raise
+        # Should never reach here, but satisfy the type checker
+        raise RuntimeError("unreachable")
+
+    def ping(self) -> bool:
+        """Lightweight health check. Returns True if the HL API is reachable."""
+        try:
+            data = self._post_info({"type": "meta"})
+            return isinstance(data, dict) and "universe" in data
+        except Exception as exc:
+            log.warning(f"HL ping failed: {exc}")
+            return False
 
     def get_meta(self) -> dict[str, Any]:
         """Returns perpetual universe metadata (names, szDecimals, etc.)."""
