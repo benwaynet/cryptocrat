@@ -11,3 +11,5 @@ backtests/*.png
 *.egg-info/
 .pytest_cache/
 .vercel
+
+TASK_SUMMARY.md
