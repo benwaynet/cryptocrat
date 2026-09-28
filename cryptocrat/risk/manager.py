@@ -2,11 +2,12 @@
 
 Order of checks (every tick):
   1. Kill switch tripped? → halt everything
-  2. Daily loss limit hit? → halt new entries
-  3. Max drawdown hit? → trip kill switch, halt
-  4. Max open positions? → block new entries
-  5. Max trades today? → block new entries
-  6. Per-position size cap? → cap the size
+  2. Max drawdown hit? → trip kill switch, halt
+  3. Max open positions? → block new entries
+  4. Max trades today? → block new entries
+  5. Daily loss limit? → block new entries
+  6. Fear & Greed extreme fear? → block new entries (fail-open)
+  7. Per-position size cap? → cap the size
 
 If any of these trip, fire a Telegram alert.
 """
@@ -14,9 +15,10 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import Callable, Optional
-from cryptocrat.utils.config import RiskConfig
+from cryptocrat.utils.config import RiskConfig, FearGreedConfig
 from cryptocrat.data.state import StateDB
 from cryptocrat.utils.signal_processor import SignalProcessor
+from cryptocrat.utils.fear_greed import FearGreedClient
 
 log = logging.getLogger(__name__)
 
@@ -32,11 +34,15 @@ class RiskVerdict:
 class RiskManager:
     def __init__(self, cfg: RiskConfig, state: StateDB,
                  on_kill_switch: Optional[Callable[[str], None]] = None,
-                 max_loss_streak: int = 3):
+                 max_loss_streak: int = 3,
+                 fear_greed_cfg: Optional[FearGreedConfig] = None,
+                 fear_greed_client: Optional[FearGreedClient] = None):
         self.cfg = cfg
         self.state = state
         self.on_kill_switch = on_kill_switch or (lambda r: log.error(f"KILL SWITCH: {r}"))
         self.signal_processor = SignalProcessor(state, max_consecutive_losses_before_cooldown=max_loss_streak)
+        self._fg_cfg = fear_greed_cfg
+        self._fg_client = fear_greed_client
 
     def process_signal(self, raw_signal, strategy_name: str, symbol: str) -> "RiskVerdict":
         """Process a raw strategy signal through the signal processor + risk rails.
@@ -77,6 +83,12 @@ class RiskManager:
         daily_loss_limit = -(equity * self.cfg.max_daily_loss_pct / 100.0)
         if today_pnl <= daily_loss_limit:
             return RiskVerdict(False, f"daily_loss_limit: pnl=${today_pnl:.2f} <= ${daily_loss_limit:.2f}")
+
+        # Fear & Greed extreme fear filter (fail-open)
+        if self._fg_cfg and self._fg_cfg.enabled and self._fg_client:
+            reading = self._fg_client.get_reading()
+            if reading and reading.value <= self._fg_cfg.extreme_fear_threshold:
+                return RiskVerdict(False, f"fear_greed_extreme_fear: {reading.value} ({reading.classification})")
 
         # Cap position size
         capped = min(proposed_size_usd, self.cfg.max_position_size_usd)

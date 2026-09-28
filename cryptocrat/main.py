@@ -2,7 +2,7 @@
 
 Wires together:
   - Hyperliquid data (candles, funding, mids)
-  - Strategy (EMA cross)
+  - Strategy dispatch (EMA cross, Mean Reversion, Donchian Breakout)
   - Risk manager
   - Execution engine (paper or live)
   - State (SQLite)
@@ -23,13 +23,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptocrat.utils.config import load_config
-from cryptocrat.data.hyperliquid import HyperliquidClient
+from cryptocrat.data.failover import FailoverClient
 from cryptocrat.data.state import StateDB
-from cryptocrat.strategies.ema_cross import generate_signal
+from cryptocrat.strategies.ema_cross import generate_signal as ema_generate_signal
+from cryptocrat.strategies.mean_reversion import generate_signal as mr_generate_signal
+from cryptocrat.strategies.donchian_breakout import generate_signal as db_generate_signal
 from cryptocrat.risk.manager import RiskManager
 from cryptocrat.notify.telegram import Notifier
 from cryptocrat.execution.engine import PaperExecution, LiveExecution
-
+from cryptocrat.utils.fear_greed import FearGreedClient
 
 # ---------- logging ----------
 LOGS = Path("logs")
@@ -43,6 +45,19 @@ logging.basicConfig(
     ],
 )
 log = logging.getLogger("cryptocrat")
+
+
+# ---------- strategy dispatch ----------
+_STRATEGY_REGISTRY = {
+    "ema_cross": ema_generate_signal,
+    "mean_reversion": mr_generate_signal,
+    "donchian_breakout": db_generate_signal,
+}
+
+
+def dispatch_generate_signal(strategy_name: str):
+    """Return the generate_signal function for a strategy."""
+    return _STRATEGY_REGISTRY.get(strategy_name, ema_generate_signal)
 
 
 def _log_reflection(state: StateDB, pos: dict, exit_price: float, pnl: float, reason: str) -> None:
@@ -72,8 +87,52 @@ def _log_reflection(state: StateDB, pos: dict, exit_price: float, pnl: float, re
     )
 
 
+def _build_signal_kwargs(strategy_name: str, strategy_cfg, df, equity_usd: float, has_open_long: bool):
+    """Build kwargs for a strategy's generate_signal from its config."""
+    common = {
+        "df": df,
+        "equity_usd": equity_usd,
+        "risk_per_trade_pct": strategy_cfg.risk_per_trade_pct,
+        "has_open_long": has_open_long,
+    }
+    if strategy_name == "ema_cross":
+        common.update(
+            {
+                "fast": strategy_cfg.fast_ema,
+                "slow": strategy_cfg.slow_ema,
+                "atr_period": strategy_cfg.atr_period,
+                "atr_stop_mult": strategy_cfg.atr_stop_mult,
+            }
+        )
+    elif strategy_name == "mean_reversion":
+        common.update(
+            {
+                "bb_period": strategy_cfg.bb_period,
+                "bb_std": strategy_cfg.bb_std,
+                "rsi_period": strategy_cfg.rsi_period,
+                "atr_period": strategy_cfg.atr_period,
+                "atr_stop_mult": strategy_cfg.atr_stop_mult,
+                "rsi_entry": strategy_cfg.rsi_entry,
+                "rsi_exit": strategy_cfg.rsi_exit,
+                "adx_max": strategy_cfg.adx_max,
+                "cooldown_bars": strategy_cfg.cooldown_bars,
+            }
+        )
+    elif strategy_name == "donchian_breakout":
+        common.update(
+            {
+                "channel_period": strategy_cfg.channel_period,
+                "ema_fast": strategy_cfg.ema_fast,
+                "ema_slow": strategy_cfg.ema_slow,
+                "atr_period": strategy_cfg.atr_period,
+                "atr_stop_mult": strategy_cfg.atr_stop_mult,
+            }
+        )
+    return common
+
+
 def run_strategy(
-    hl: HyperliquidClient,
+    client: FailoverClient,
     state: StateDB,
     risk: RiskManager,
     engine,
@@ -85,10 +144,12 @@ def run_strategy(
     if not strategy_cfg.enabled:
         return
 
+    gen_signal = dispatch_generate_signal(strategy_name)
+
     for symbol in strategy_cfg.pairs:
         try:
             # Fetch candles
-            df = hl.get_candles(symbol, strategy_cfg.timeframe, lookback_bars=200)
+            df = client.get_candles(symbol, strategy_cfg.timeframe, lookback_bars=200)
             if len(df) < 50:
                 log.warning(f"{symbol}: insufficient bars ({len(df)}), skipping")
                 continue
@@ -98,7 +159,7 @@ def run_strategy(
             has_open_long = open_pos is not None and open_pos["side"] == "long"
 
             # Mid price for stop check / unrealized PnL
-            mids = hl.get_all_mids()
+            mids = client.get_all_mids()
             mid = float(mids.get(symbol, 0))
             if mid <= 0:
                 log.warning(f"{symbol}: no mid price, skipping")
@@ -113,16 +174,8 @@ def run_strategy(
 
             # Generate signal
             equity = state.get_equity(cfg.risk.starting_equity_usd)
-            sig = generate_signal(
-                df,
-                fast=strategy_cfg.fast_ema,
-                slow=strategy_cfg.slow_ema,
-                atr_period=strategy_cfg.atr_period,
-                atr_stop_mult=strategy_cfg.atr_stop_mult,
-                equity_usd=equity,
-                risk_per_trade_pct=strategy_cfg.risk_per_trade_pct,
-                has_open_long=has_open_long,
-            )
+            kwargs = _build_signal_kwargs(strategy_name, strategy_cfg, df, equity, has_open_long)
+            sig = gen_signal(**kwargs)
 
             if sig.is_no_op():
                 continue
@@ -150,6 +203,15 @@ def run_strategy(
                 engine.notifier.send_sync(f"⚠️ `{strategy_name} {symbol}` error: `{e}`")
 
 
+def _fg_status(fg_client) -> str:
+    """Format Fear & Greed reading for the startup message."""
+    if not fg_client:
+        return ""
+    reading = fg_client.get_reading()
+    if reading:
+        return f" ({reading.value} {reading.classification})"
+    return ""
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true", help="Run one tick then exit")
@@ -169,12 +231,27 @@ def main():
     else:
         log.info("📝 PAPER MODE — no real money")
 
-    hl = HyperliquidClient(cfg.hyperliquid.base_url)
+    # Pass the universe to the failover client so YahooFinanceClient can use it for mids
+    client = FailoverClient(
+        hl_url=cfg.hyperliquid.base_url,
+        universe=cfg.universe,
+        fmp_enabled=cfg.fmp.enabled,
+        fmp_retries=cfg.fmp.retries,
+        fmp_backoff=cfg.fmp.backoff_factor,
+        fmp_timeout=cfg.fmp.timeout,
+    )
     state = StateDB(cfg.paths.state_db)
     notifier = Notifier(enabled=cfg.telegram.enabled)
+
+    # Fear & Greed regime filter (fail-open)
+    fg_client = FearGreedClient(cache_ttl=cfg.fear_greed.cache_ttl) if cfg.fear_greed.enabled else None
+
     risk = RiskManager(
-        cfg.risk, state,
+        cfg.risk,
+        state,
         on_kill_switch=lambda r: notifier.send_sync(f"🚨 *KILL SWITCH* tripped\n   {r}"),
+        fear_greed_cfg=cfg.fear_greed if cfg.fear_greed.enabled else None,
+        fear_greed_client=fg_client,
     )
 
     engine = LiveExecution(state, notifier, cfg) if cfg.mode == "live" else PaperExecution(state, notifier, cfg)
@@ -182,8 +259,12 @@ def main():
     # Initial test message
     notifier.send_sync(
         f"🤖 *cryptocrat online* (mode={cfg.mode})\n"
-        f"   strategies: `{[k for k,v in cfg.strategies.__dict__.items() if v.enabled]}`\n"
+        f"   source: `{client.active_source}`\n"
+        f"   strategies: `{[k for k, v in cfg.strategies.__dict__.items() if v.enabled]}`\n"
         f"   starting equity: `${cfg.risk.starting_equity_usd}`\n"
+        f"   fmp failover: `{'on' if client._fmp_enabled else 'off'}`\n"
+        f"   fear & greed: `{'on' if fg_client else 'off'}`"
+        f"{_fg_status(fg_client)}\n"
         f"   time: `{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}`"
     )
 
@@ -197,9 +278,9 @@ def main():
     signal.signal(signal.SIGTERM, stop)
 
     # Health check before first tick
-    if not hl.ping():
-        log.error("Hyperliquid API unreachable on startup — aborting")
-        notifier.send_sync("🚨 *cryptocrat* aborting: Hyperliquid API unreachable on startup")
+    if not client.ping():
+        log.error("No data source reachable (HL + Kraken + Binance + Yahoo) — aborting")
+        notifier.send_sync("🚨 *cryptocrat* aborting: No data source reachable (HL + Kraken + Binance + Yahoo down)")
         return
 
     # Main loop
@@ -209,12 +290,15 @@ def main():
             tick += 1
             log.debug(f"--- tick {tick} ---")
 
-            if not hl.ping():
-                log.warning("Hyperliquid API unreachable this tick — skipping")
+            if not client.ping():
+                log.warning("All data sources unreachable this tick — skipping")
                 if cfg.telegram.notify_on_error:
-                    notifier.send_sync("⚠️ Hyperliquid API unreachable — skipping this tick")
+                    notifier.send_sync("⚠️ All data sources unreachable — skipping this tick")
             else:
-                run_strategy(hl, state, risk, engine, cfg, "ema_cross", cfg.strategies.ema_cross)
+                # Run all enabled strategies
+                for s_name, s_cfg in cfg.strategies.__dict__.items():
+                    if hasattr(s_cfg, "enabled") and s_cfg.enabled:
+                        run_strategy(client, state, risk, engine, cfg, s_name, s_cfg)
         except Exception as e:
             log.exception(f"main loop error: {e}")
             if cfg.telegram.notify_on_error:
@@ -229,7 +313,7 @@ def main():
                 break
             time.sleep(1)
 
-    hl.close()
+    client.close()
     log.info("cryptocrat shutdown clean")
     notifier.send_sync("🛑 *cryptocrat* shutdown clean")
 

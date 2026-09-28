@@ -28,12 +28,42 @@ class EmaCrossConfig(BaseModel):
     risk_per_trade_pct: float = 1.0
 
 
+class MeanReversionConfig(BaseModel):
+    enabled: bool = False
+    pairs: list[str] = Field(default_factory=lambda: ["BTC", "ETH"])
+    timeframe: str = "15m"
+    bb_period: int = 20
+    bb_std: float = 2.0
+    rsi_period: int = 14
+    atr_period: int = 14
+    atr_stop_mult: float = 1.5
+    rsi_entry: float = 30.0
+    rsi_exit: float = 50.0
+    adx_max: float = 25.0
+    cooldown_bars: int = 6
+    risk_per_trade_pct: float = 1.0
+
+
+class DonchianBreakoutConfig(BaseModel):
+    enabled: bool = False
+    pairs: list[str] = Field(default_factory=lambda: ["BTC", "ETH"])
+    timeframe: str = "4h"
+    channel_period: int = 20
+    ema_fast: int = 50
+    ema_slow: int = 200
+    atr_period: int = 14
+    atr_stop_mult: float = 1.5
+    risk_per_trade_pct: float = 1.0
+
+
 class FundingArbConfig(BaseModel):
     enabled: bool = False
 
 
 class StrategiesConfig(BaseModel):
     ema_cross: EmaCrossConfig = EmaCrossConfig()
+    mean_reversion: MeanReversionConfig = MeanReversionConfig()
+    donchian_breakout: DonchianBreakoutConfig = DonchianBreakoutConfig()
     funding_arb: FundingArbConfig = FundingArbConfig()
 
 
@@ -55,9 +85,40 @@ class TelegramConfig(BaseModel):
     notify_on_error: bool = True
 
 
+class FMPConfig(BaseModel):
+    """Financial Modeling Prep — stock OHLCV failover for Yahoo Finance."""
+    enabled: bool = True  # auto-disabled if FMP_API_KEY not set
+    retries: int = 2
+    backoff_factor: float = 1.0
+    timeout: float = 15.0
+
+
+class FearGreedConfig(BaseModel):
+    """Fear & Greed Index — market sentiment regime filter."""
+    enabled: bool = True
+    extreme_fear_threshold: int = 20  # block new entries at or below
+    extreme_greed_threshold: int = 80  # optional: could tighten stops above
+    cache_ttl: float = 3600  # seconds
+
+
 class PathsConfig(BaseModel):
     state_db: str = "state.db"
     logs_dir: str = "logs"
+
+
+class StockReviewConfig(BaseModel):
+    enabled: bool = True
+    mode: str = "screener"  # "screener" (discover new stocks) or "watchlist" (review existing)
+    symbols: list[str] = Field(default_factory=list)
+    debate: bool = False
+    top_n: int = 8  # number of screener candidates
+    telegram: bool = True
+
+
+class CryptoReviewConfig(BaseModel):
+    enabled: bool = True
+    top_n: int = 10  # number of crypto scanner candidates
+    telegram: bool = True
 
 
 class AppConfig(BaseModel):
@@ -67,6 +128,10 @@ class AppConfig(BaseModel):
     strategies: StrategiesConfig = StrategiesConfig()
     risk: RiskConfig = RiskConfig()
     telegram: TelegramConfig = TelegramConfig()
+    stock_review: StockReviewConfig = StockReviewConfig()
+    crypto_review: CryptoReviewConfig = CryptoReviewConfig()
+    fmp: FMPConfig = FMPConfig()
+    fear_greed: FearGreedConfig = FearGreedConfig()
     paths: PathsConfig = PathsConfig()
 
     @field_validator("mode")

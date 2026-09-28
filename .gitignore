@@ -10,3 +10,4 @@ backtests/*.csv
 backtests/*.png
 *.egg-info/
 .pytest_cache/
+.vercel

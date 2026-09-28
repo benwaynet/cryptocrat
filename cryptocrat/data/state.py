@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 import json
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta as _timedelta
 from contextlib import contextmanager
 
 
@@ -107,6 +107,10 @@ class StateDB:
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
+        # Re-ensure schema exists in case the DB file was deleted/replaced
+        # after the process started (e.g. by git clean -fdx).  This is cheap
+        # (CREATE TABLE IF NOT EXISTS is a no-op when tables already exist).
+        c.executescript(SCHEMA)
         try:
             yield c
             c.commit()
@@ -236,6 +240,32 @@ class StateDB:
                 "SELECT * FROM reflections ORDER BY ts DESC LIMIT ?", (limit,)
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_recent_losing_reflections(self, limit: int = 50, days: int | None = None) -> list[dict]:
+        """Return recent *losing* reflection rows (pnl_usd < 0), newest-first.
+
+        Used by the batch loss analyzer (``digest --analyze-losses``).  The
+        optional ``days`` window restricts to trades closed within the last N
+        days; without it the whole history is considered (capped by ``limit``).
+        """
+        if days is not None:
+            cutoff = (datetime.now(timezone.utc) - _timedelta(days=days)).isoformat()
+            with self._conn() as c:
+                rows = c.execute(
+                    """SELECT * FROM reflections
+                       WHERE pnl_usd < 0 AND ts >= ?
+                       ORDER BY ts DESC LIMIT ?""",
+                    (cutoff, limit),
+                ).fetchall()
+        else:
+            with self._conn() as c:
+                rows = c.execute(
+                    """SELECT * FROM reflections
+                       WHERE pnl_usd < 0
+                       ORDER BY ts DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
 
     def add_reflection(
         self,

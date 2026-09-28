@@ -1,8 +1,15 @@
 """Daily digest — runs as a cron job, posts to Telegram.
 
 Cron expression: 0 8 * * *   (8am daily)
+
+With ``--analyze-losses`` the digest also runs a batch LLM analysis of recent
+losing trades (see :mod:`cryptocrat.agents.loss_analysis`) and appends the
+findings.  Requires ``OLLAMA_API_KEY``; degrades gracefully to a skip note if
+the key is missing or no losing trades exist.
 """
 from __future__ import annotations
+import argparse
+import asyncio
 import sys
 import os
 from datetime import datetime, timezone
@@ -32,6 +39,16 @@ def _build_reflection_summary(state: StateDB) -> str:
     return "\n".join(lines)
 
 
+# Symbols treated as equities (vs crypto)
+_STOCK_SYMBOLS = {"AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "AMZN", "META", "SPY", "QQQ"}
+
+def _is_stock(symbol: str) -> bool:
+    """Heuristic: uppercase letters only (no -USD suffix) → stock ticker."""
+    return symbol.upper() in _STOCK_SYMBOLS or (
+        symbol.isalpha() and symbol.upper() == symbol and "-USD" not in symbol
+    )
+
+
 def build_digest(cfg, state: StateDB) -> str:
     """Build the daily digest text. Markdown formatted for Telegram."""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -45,6 +62,10 @@ def build_digest(cfg, state: StateDB) -> str:
     open_pos = state.get_open_positions()
     recent = state.get_recent_trades(10)
 
+    # Split by asset class
+    crypto_open = [p for p in open_pos if not _is_stock(p["symbol"])]
+    stock_open = [p for p in open_pos if _is_stock(p["symbol"])]
+
     lines = [
         f"📊 *cryptocrat daily digest* — {today}",
         "",
@@ -54,9 +75,9 @@ def build_digest(cfg, state: StateDB) -> str:
         "",
     ]
 
-    if open_pos:
-        lines.append(f"🔓 *Open positions* ({len(open_pos)}):")
-        for p in open_pos:
+    if crypto_open:
+        lines.append(f"🔓 *Crypto positions* ({len(crypto_open)}):")
+        for p in crypto_open:
             age = ""
             if p.get("entry_at"):
                 try:
@@ -69,7 +90,22 @@ def build_digest(cfg, state: StateDB) -> str:
                 f"   • `{p['strategy']}` `{p['symbol']}` `{p['side']}` "
                 f"@ `${p['entry_price']:,.4f}` size `${p['size_usd']:.2f}`{age}"
             )
-    else:
+    if stock_open:
+        lines.append(f"📊 *Stock positions* ({len(stock_open)}):")
+        for p in stock_open:
+            age = ""
+            if p.get("entry_at"):
+                try:
+                    entry = datetime.fromisoformat(p["entry_at"])
+                    hours = (datetime.now(timezone.utc) - entry).total_seconds() / 3600
+                    age = f"  ({hours:.1f}h old)"
+                except Exception:
+                    pass
+            lines.append(
+                f"   • `{p['strategy']}` `{p['symbol']}` `{p['side']}` "
+                f"@ `${p['entry_price']:,.4f}` size `${p['size_usd']:.2f}`{age}"
+            )
+    if not crypto_open and not stock_open:
         lines.append("🔒 No open positions.")
 
     lines.append("")
@@ -90,16 +126,61 @@ def build_digest(cfg, state: StateDB) -> str:
     lines.append("")
     lines.append(_build_reflection_summary(state))
     lines.append("")
-    lines.append("_What I learned: every closed trade generates a reflection. Streak tracking active._")
+    lines.append("What I learned: every closed trade generates a reflection. Streak tracking active.")
 
     return "\n".join(lines)
 
 
+def build_loss_analysis_section(state: StateDB, *, analyzer=None,
+                                days: int | None = None, limit: int = 50) -> str:
+    """Build the LLM loss-analysis section for the digest.
+
+    Fetches recent losing reflections, runs the batch analyzer, and returns a
+    Markdown section.  ``analyzer`` may be injected by tests; otherwise a
+    :class:`~cryptocrat.agents.loss_analysis.LossAnalyzer` is created.
+
+    Degrades gracefully: returns a skip note if there are no losing trades,
+    the key is missing, or the Ollama Cloud call fails — so the digest never crashes
+    on the optional analysis.
+    """
+    losers = state.get_recent_losing_reflections(limit=limit, days=days)
+    if not losers:
+        return "🔬 *Loss analysis*: no losing trades to analyze yet."
+
+    if analyzer is None:
+        from cryptocrat.agents.loss_analysis import LossAnalyzer
+        analyzer = LossAnalyzer()
+
+    try:
+        analysis = asyncio.run(analyzer.analyze(losers))
+    except RuntimeError as exc:
+        return f"🔬 *Loss analysis*: skipped (`{exc}`)"
+    if analysis is None:
+        return "🔬 *Loss analysis*: no losing trades to analyze yet."
+    return analyzer.to_markdown(analysis)
+
+
 def main():
-    cfg = load_config("config.yaml")
+    parser = argparse.ArgumentParser(description="Post the daily cryptocrat digest to Telegram")
+    parser.add_argument("--config", type=str, default="config.yaml")
+    parser.add_argument("--analyze-losses", action="store_true",
+                        help="Append an LLM analysis of recent losing trades (requires OLLAMA_API_KEY)")
+    parser.add_argument("--loss-days", type=int, default=None,
+                        help="Only analyze losing trades from the last N days (default: all history)")
+    parser.add_argument("--loss-limit", type=int, default=50,
+                        help="Max losing trades to feed the analyzer (default 50)")
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
     state = StateDB(cfg.paths.state_db)
     notifier = Notifier(enabled=cfg.telegram.enabled)
     digest = build_digest(cfg, state)
+
+    if args.analyze_losses:
+        digest += "\n\n" + build_loss_analysis_section(
+            state, days=args.loss_days, limit=args.loss_limit
+        )
+
     notifier.send_sync(digest)
     print(digest)
 

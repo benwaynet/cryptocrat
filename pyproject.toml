@@ -33,6 +33,9 @@ include = ["cryptocrat*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "live: opt-in tests that call real external services (Groq/yfinance); skipped by default",
+]
 
 [tool.ruff]
 line-length = 120

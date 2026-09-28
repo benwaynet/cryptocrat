@@ -34,7 +34,7 @@ class Notifier:
         try:
             await self._bot.send_message(
                 chat_id=self.chat_id, text=text,
-                parse_mode="Markdown", disable_web_page_preview=True,
+                disable_web_page_preview=True,
             )
             return True
         except TelegramError as e:

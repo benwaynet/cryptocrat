@@ -14,17 +14,44 @@ universe:
   - BTC
   - ETH
   # - SOL                     # uncomment after week 1 if BTC/ETH are stable
+  - AAPL
+  - MSFT
+  - GOOGL
 
 # Strategy configuration
 strategies:
   ema_cross:
     enabled: true
-    pairs: [BTC]              # BTC only — backtest showed no edge on ETH/SOL
+    pairs: [BTC, ETH, AAPL, MSFT, GOOGL]
     timeframe: 4h             # 4h was the only TF with positive expectancy
     fast_ema: 20              # slower EMAs worked; faster = noise
     slow_ema: 50
     atr_period: 14
     atr_stop_mult: 2.0
+    risk_per_trade_pct: 1.0
+  mean_reversion:
+    enabled: true
+    pairs: [ETH, AAPL, MSFT, GOOGL]              # ETH showed slight edge on mean reversion in backtest
+    timeframe: 4h
+    bb_period: 20
+    bb_std: 2.0
+    rsi_period: 14
+    atr_period: 14
+    atr_stop_mult: 1.5
+    rsi_entry: 30.0
+    rsi_exit: 50.0
+    adx_max: 25.0
+    cooldown_bars: 6
+    risk_per_trade_pct: 1.0
+  donchian_breakout:
+    enabled: false            # enable after backtest validation on live data
+    pairs: [BTC]
+    timeframe: 4h
+    channel_period: 20
+    ema_fast: 50
+    ema_slow: 200
+    atr_period: 14
+    atr_stop_mult: 1.5
     risk_per_trade_pct: 1.0
   funding_arb:
     enabled: false            # turn on in week 2 after EMA is solid
@@ -47,7 +74,40 @@ telegram:
   notify_on_trade: true
   notify_on_error: true
 
+# Stock review — screener mode discovers NEW investment opportunities
+# Use mode: "watchlist" to review specific stocks instead
+stock_review:
+  enabled: true
+  mode: screener               # screener | watchlist
+  symbols: [AAPL, MSFT, GOOGL]  # used only in watchlist mode
+  debate: false                    # set true for multi-agent debate (slower, more thorough)
+  top_n: 8                         # number of screener candidates to return
+  telegram: true                   # post review to Telegram
+
+# Crypto review — scanner discovers new crypto opportunities
+crypto_review:
+  enabled: true
+  top_n: 10                        # number of crypto candidates to return
+  telegram: true                   # post scan to Telegram
+
 # Storage
 paths:
   state_db: state.db
   logs_dir: logs
+
+# Financial Modeling Prep — stock OHLCV failover for Yahoo Finance
+# Auto-disabled if FMP_API_KEY not set in .env. Free tier: 250 req/day.
+fmp:
+  enabled: true
+  retries: 2
+  backoff_factor: 1.0
+  timeout: 15.0
+
+# Fear & Greed Index — market sentiment regime filter
+# Blocks new entries when index <= extreme_fear_threshold.
+# Fail-open: if API is down, trades proceed normally.
+fear_greed:
+  enabled: true
+  extreme_fear_threshold: 20    # block new entries at or below
+  extreme_greed_threshold: 80  # reserved for future stop-tightening
+  cache_ttl: 3600               # seconds (API updates every ~4h)
