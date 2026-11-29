@@ -1,6 +1,7 @@
 """Tests for the risk manager."""
 import os
 import tempfile
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -66,9 +67,10 @@ class TestCanOpenNew:
         assert "size_capped" in verdict.reason
 
     def test_blocks_when_daily_loss_limit_hit(self, temp_db, risk_config):
-        # Simulate a big losing day by closing a large loss
+        # Loss of 6% of starting equity: past the 5% daily limit but below the
+        # 15% drawdown rail (which is checked first), so this isolates the daily-loss rule.
         pid = temp_db.open_position("ema_cross", "BTC", "long", 64000.0, 5.0, 63000.0)
-        temp_db.close_position(pid, 60000.0, -3.125, "stop_hit")
+        temp_db.close_position(pid, 60000.0, -0.6, "stop_hit")
         rm = RiskManager(risk_config, temp_db)
         verdict = rm.can_open_new(1.0)
         assert verdict.allowed is False
@@ -95,10 +97,18 @@ class TestCanOpenNew:
         assert temp_db.is_kill_switched()
 
     def test_blocks_insufficient_equity(self, temp_db, risk_config):
-        # Wipe out equity
+        # Wipe out nearly all equity. Drawdown is checked first, so relax that rail;
+        # the loss is booked *yesterday* so the daily-loss rail doesn't pre-empt the check
+        # we're actually testing here (nothing left to trade with).
+        cfg = RiskConfig(**{**risk_config.model_dump(), "max_drawdown_pct": 100.0})
         pid = temp_db.open_position("ema_cross", "BTC", "long", 64000.0, 10.0, 63000.0)
-        temp_db.close_position(pid, 50000.0, -2.1875, "stop_hit")
-        rm = RiskManager(risk_config, temp_db)
+        yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        with temp_db._conn() as c:
+            c.execute(
+                "UPDATE positions SET status='closed', exit_price=?, exit_at=?, pnl_usd=? WHERE id=?",
+                (50000.0, yesterday, -9.95, pid),
+            )
+        rm = RiskManager(cfg, temp_db)
         verdict = rm.can_open_new(0.05)
         assert verdict.allowed is False
         assert "insufficient_equity" in verdict.reason

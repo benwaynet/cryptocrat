@@ -106,6 +106,11 @@ class TestGenerateSignal:
             "close": close,
             "volume": np.ones(100),
         })
+        # generate_signal only acts on the most recent bar, so trim the frame
+        # down to the bar where the bullish cross actually happens.
+        crosses = detect_cross(compute_indicators(df, fast=10, slow=30)).to_numpy()
+        last_bull = int(np.flatnonzero(crosses == 1)[-1])
+        df = df.iloc[: last_bull + 1].reset_index(drop=True)
         sig = generate_signal(df, fast=10, slow=30, equity_usd=10.0, risk_per_trade_pct=1.0, has_open_long=False)
         assert sig.is_entry()
         assert sig.side == "long"
@@ -126,6 +131,10 @@ class TestGenerateSignal:
             "close": close,
             "volume": np.ones(100),
         })
+        # Trim to the bar holding the bearish cross — see note in the entry test.
+        crosses = detect_cross(compute_indicators(df, fast=10, slow=30)).to_numpy()
+        last_bear = int(np.flatnonzero(crosses == -1)[-1])
+        df = df.iloc[: last_bear + 1].reset_index(drop=True)
         sig = generate_signal(df, fast=10, slow=30, equity_usd=10.0, has_open_long=True)
         assert sig.is_exit()
 

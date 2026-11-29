@@ -2,9 +2,36 @@
 from __future__ import annotations
 import sqlite3
 import json
+import os
+import threading
+import time
 from pathlib import Path
 from datetime import datetime, timezone, timedelta as _timedelta
 from contextlib import contextmanager
+
+
+# Seconds to wait on a locked database before raising. The trading loop and the
+# cron jobs (digest/scanners) can all touch state.db at the same time; WAL allows
+# many readers but only one writer, so a real cross-process collision should
+# wait rather than fail.
+DB_TIMEOUT = 30.0
+
+# Path -> inode of the DB file for which this process has already created the
+# schema. Avoids a write lock (executescript) on every single connection.
+_SCHEMA_INODE: dict[str, int] = {}
+
+
+def _retry_busy(fn, attempts: int = 5):
+    """Run ``fn``, retrying while SQLite reports the database as locked."""
+    for i in range(attempts):
+        try:
+            return fn()
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                raise
+            if i == attempts - 1:
+                raise
+            time.sleep(0.2 * (i + 1))
 
 
 SCHEMA = """
@@ -90,6 +117,9 @@ class StateDB:
     def __init__(self, path: str = "state.db"):
         self.path = path
         Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # Tracks the connection in use by THIS thread so nested ``with self._conn()``
+        # blocks reuse it instead of opening a second writer (see _conn).
+        self._local = threading.local()
         self._init_schema()
 
     def _init_schema(self):
@@ -101,20 +131,78 @@ class StateDB:
             except OSError:
                 pass
 
+    def _ensure_wal(self, c) -> None:
+        """Switch the DB to WAL once; skip it when another process already did.
+
+        ``PRAGMA journal_mode=WAL`` needs an exclusive lock and does **not**
+        honour the busy timeout, so running it on every connect makes concurrent
+        openers fail with 'database is locked'.
+        """
+        try:
+            mode = c.execute("PRAGMA journal_mode").fetchone()[0]
+        except sqlite3.OperationalError:
+            mode = None
+        if mode and str(mode).lower() == "wal":
+            return
+        _retry_busy(lambda: c.execute("PRAGMA journal_mode=WAL"))
+
+    def _ensure_schema(self, c) -> None:
+        """Create tables once per DB file per process (again if the file is replaced).
+
+        ``executescript`` takes a write lock, so doing it on every connect turned
+        every read into a potential lock collision between the trading loop and
+        the cron jobs.
+        """
+        key = str(Path(self.path).resolve())
+        try:
+            inode = os.stat(self.path).st_ino
+        except OSError:
+            inode = 0
+        if _SCHEMA_INODE.get(key) == inode:
+            return
+        _retry_busy(lambda: c.executescript(SCHEMA))
+        try:
+            _SCHEMA_INODE[key] = os.stat(self.path).st_ino
+        except OSError:
+            _SCHEMA_INODE.pop(key, None)
+
     @contextmanager
     def _conn(self):
-        c = sqlite3.connect(self.path)
+        """Yield a connection; re-entrant per thread.
+
+        SQLite allows exactly one writer at a time, so a method that opens a
+        second connection while an outer one is mid-transaction deadlocks
+        against itself (“database is locked”). Nested calls therefore reuse the
+        outer connection, and only the outermost frame commits/closes it —
+        which also makes the whole nested call atomic.
+        """
+        outer = getattr(self._local, "conn", None)
+        if outer is not None:
+            try:
+                yield outer
+            except BaseException:
+                # Let the outermost frame decide rollback vs commit.
+                raise
+            return
+
+        c = sqlite3.connect(self.path, timeout=DB_TIMEOUT)
         c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
-        # Re-ensure schema exists in case the DB file was deleted/replaced
-        # after the process started (e.g. by git clean -fdx).  This is cheap
-        # (CREATE TABLE IF NOT EXISTS is a no-op when tables already exist).
-        c.executescript(SCHEMA)
+        self._ensure_wal(c)
+        # Ensure the schema exists — but only once per DB file per process, and
+        # again if the file was replaced underneath us (e.g. git clean -fdx).
+        # Doing executescript() on every connect took a write lock on every read,
+        # which is what made concurrent processes collide.
+        self._ensure_schema(c)
+        self._local.conn = c
         try:
             yield c
             c.commit()
+        except BaseException:
+            c.rollback()
+            raise
         finally:
+            self._local.conn = None
             c.close()
 
     def open_position(self, strategy: str, symbol: str, side: str,
@@ -224,6 +312,7 @@ class StateDB:
             return bool(row and row["value"] == "1")
 
     def set_kill_switch(self, on: bool, reason: str = "") -> None:
+        """Flip the kill switch; when turning on, log the event in the same transaction."""
         with self._conn() as c:
             c.execute(
                 """INSERT INTO state_kv (key, value) VALUES ('kill_switch', ?)
@@ -231,7 +320,10 @@ class StateDB:
                 ("1" if on else "0",)
             )
             if on:
-                self.record_kill_switch("kill_switch_on", reason)
+                c.execute(
+                    """INSERT INTO kill_switch_events (ts, reason, details) VALUES (?, ?, ?)""",
+                    (datetime.now(timezone.utc).isoformat(), "kill_switch_on", reason)
+                )
 
     def get_recent_reflections(self, limit: int = 20) -> list[dict]:
         """Return recent reflection rows newest-first."""
