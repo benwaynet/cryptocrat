@@ -3,7 +3,7 @@
 Instead of giving the LLM the trade button, we use it where it's actually
 useful: post-hoc pattern-finding across closed losing positions.  This is
 the "I analyzed 100 of my losing trades with AI" pattern — feed the
-``reflections`` rows for losing trades to Ollama Cloud and get back structured,
+``reflections`` rows for losing trades to OpenRouter and get back structured,
 testable adjustments.
 
 This is a *batch* tool run via ``python -m cryptocrat.digest --analyze-losses``,

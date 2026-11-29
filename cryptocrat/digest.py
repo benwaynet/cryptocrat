@@ -4,14 +4,13 @@ Cron expression: 0 8 * * *   (8am daily)
 
 With ``--analyze-losses`` the digest also runs a batch LLM analysis of recent
 losing trades (see :mod:`cryptocrat.agents.loss_analysis`) and appends the
-findings.  Requires ``OLLAMA_API_KEY``; degrades gracefully to a skip note if
+findings.  Requires ``OPENROUTER_API_KEY``; degrades gracefully to a skip note if
 the key is missing or no losing trades exist.
 """
 from __future__ import annotations
 import argparse
 import asyncio
 import sys
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -140,7 +139,7 @@ def build_loss_analysis_section(state: StateDB, *, analyzer=None,
     :class:`~cryptocrat.agents.loss_analysis.LossAnalyzer` is created.
 
     Degrades gracefully: returns a skip note if there are no losing trades,
-    the key is missing, or the Ollama Cloud call fails — so the digest never crashes
+    the key is missing, or the OpenRouter call fails — so the digest never crashes
     on the optional analysis.
     """
     losers = state.get_recent_losing_reflections(limit=limit, days=days)
@@ -164,7 +163,7 @@ def main():
     parser = argparse.ArgumentParser(description="Post the daily cryptocrat digest to Telegram")
     parser.add_argument("--config", type=str, default="config.yaml")
     parser.add_argument("--analyze-losses", action="store_true",
-                        help="Append an LLM analysis of recent losing trades (requires OLLAMA_API_KEY)")
+                        help="Append an LLM analysis of recent losing trades (requires OPENROUTER_API_KEY)")
     parser.add_argument("--loss-days", type=int, default=None,
                         help="Only analyze losing trades from the last N days (default: all history)")
     parser.add_argument("--loss-limit", type=int, default=50,

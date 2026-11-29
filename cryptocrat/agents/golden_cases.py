@@ -4,7 +4,7 @@ Each case is a frozen yfinance-style context (``SourceSnippet`` list) paired
 with the rating direction we expect a sound analyst to reach from it. These
 serve two purposes:
 
-1. **CI plumbing check** — ``tests/test_agent_eval.py`` mocks the Ollama Cloud call to
+1. **CI plumbing check** — ``tests/test_agent_eval.py`` mocks the OpenRouter call to
    return a canned :class:`~cryptocrat.agents.schemas.StockReviewOutput`
    matching the expected direction, then asserts
    :class:`~cryptocrat.agents.stock_review.StockReviewAgent` maps it through to
@@ -13,7 +13,7 @@ serve two purposes:
    network or API spend.
 
 2. **Opt-in live stability check** — with ``CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1``
-   the same cases are run against real Ollama Cloud (temperature 0, pinned model) and
+   the same cases are run against real OpenRouter (temperature 0, pinned model) and
    the *direction* of the returned rating is asserted to match. This is the
    test that actually catches model drift; it is off by default because it
    costs credits and depends on the network.

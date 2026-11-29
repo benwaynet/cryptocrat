@@ -6,7 +6,7 @@ Two modes:
   2. **Watchlist mode** (`--watchlist`): Reviews specific stocks from config
      (the old behavior), useful for monitoring positions you already own.
 
-Both modes use real yfinance data and multi-agent LLM analysis via Ollama Cloud.
+Both modes use real yfinance data and multi-agent LLM analysis via OpenRouter.
 
 Usage:
   python -m cryptocrat.stock_review                    # screener mode (discover stocks)
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,12 +69,9 @@ async def run_screener(
     cfg=None,
 ) -> str:
     """Run the stock screener to discover new investment opportunities."""
-    api_key = os.getenv("OLLAMA_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "OLLAMA_API_KEY environment variable not set. "
-            "Add it to .env: OLLAMA_API_KEY=your_key_here"
-        )
+    from cryptocrat.agents.llm import get_api_key
+
+    api_key = get_api_key()
 
     print("📈 Stock Screener: scanning market for opportunities...", flush=True)
 
@@ -149,7 +145,7 @@ def format_screener_markdown(result: StockScreenerOutput, market_data: dict) -> 
         lines.append(f"📝 *Strategy*: {result.strategy_note}")
 
     lines.append("")
-    lines.append("_Data: Yahoo Finance (yfinance) · Analysis: Ollama Cloud LLM_")
+    lines.append("_Data: Yahoo Finance (yfinance) · Analysis: OpenRouter LLM_")
 
     return "\n".join(lines)
 
@@ -210,7 +206,7 @@ def format_review_markdown(symbol_results: list[dict], run_date: str) -> str:
     if not symbol_results:
         lines.append("No stock symbols configured for review.")
     else:
-        lines.append("_Data source: Yahoo Finance (yfinance) · Analysis: Ollama Cloud LLM_")
+        lines.append("_Data source: Yahoo Finance (yfinance) · Analysis: OpenRouter LLM_")
 
     return "\n".join(lines)
 
@@ -222,12 +218,9 @@ async def run_watchlist(
     cfg=None,
 ) -> str:
     """Run watchlist review pipeline and return the formatted markdown."""
-    api_key = os.getenv("OLLAMA_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "OLLAMA_API_KEY environment variable not set. "
-            "Add it to .env: OLLAMA_API_KEY=your_key_here"
-        )
+    from cryptocrat.agents.llm import get_api_key
+
+    api_key = get_api_key()
 
     agent = StockReviewAgent(api_key=api_key)
     debate_panel = StockDebatePanel(api_key=api_key) if debate else None

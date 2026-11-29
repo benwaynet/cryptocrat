@@ -13,7 +13,7 @@ Stock:
   - stock_context: Real yfinance data retriever
 
 Shared:
-  - llm: Ollama Cloud API client (chat + JSON mode)
+  - llm: OpenRouter API client (chat + JSON mode)
   - schemas: Pydantic models for structured LLM outputs
   - golden_cases: Fixtures for agent evaluation
   - loss_analysis: Batch LLM analysis of losing trades

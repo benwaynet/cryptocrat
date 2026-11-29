@@ -66,7 +66,7 @@ class StockSourceRetriever:
 
     def format_context_block(self, snippets: List[SourceSnippet]) -> str:
         """Format snippets into an LLM-ready context block."""
-        # Keep only the highest-confidence sources to stay inside Ollama Cloud's 6000 TPM limit.
+        # Keep only the highest-confidence sources to stay inside the model's context/token budget.
         priority = {"fundamentals", "analyst", "financial_health"}
         filtered = [s for s in snippets if s.source in priority]
         # Sort by weight and take top 3; if a category is missing, backfill from the rest.

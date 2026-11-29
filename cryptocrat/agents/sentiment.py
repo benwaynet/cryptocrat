@@ -1,6 +1,6 @@
 """Sentiment agent — adapted from FinGPT instruct-FinGPT pattern.
 
-Uses a language model (Ollama Cloud by default) to classify market sentiment for a
+Uses a language model (OpenRouter by default) to classify market sentiment for a
 given asset based on multi-source context retrieved by `CryptoSourceRetriever`.
 
 Output: bullish / bearish / neutral with a confidence score and reasoning.

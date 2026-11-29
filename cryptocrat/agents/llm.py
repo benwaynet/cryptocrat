@@ -4,17 +4,21 @@ Centralizes what every agent used to duplicate: API key resolution, the
 endpoint, model pinning, retry/backoff, and — importantly for determinism —
 a single place where ``temperature`` and the JSON-mode contract live.
 
+Provider: **OpenRouter** (``https://openrouter.ai/api/v1``, OpenAI-compatible).
+Overridable with ``CRYPTOCRAT_LLM_BASE_URL`` for a self-hosted proxy.
+
 Design goals (from the r/ai_trading review):
 - **Deterministic over creative.** Default ``temperature=0`` everywhere. In
   live trading you want a predictable agent, not a creative one.
 - **Structured over regex-fishing.** :func:`llm_json` requests JSON mode
   and validates the response against a Pydantic model, so callers stop
   parsing ``[RATING]: ...`` with regex.
-- **Pinned model.** ``DEFAULT_MODEL`` is a constant; bump it deliberately,
-  not by accident, so agent outputs don't silently drift.
+- **Pinned model.** ``DEFAULT_MODEL`` is a constant (env-overridable via
+  ``CRYPTOCRAT_MODEL``); bump it deliberately, not by accident, so agent
+  outputs don't silently drift.
 - **Lazy key resolution.** Importing this module (and the agents that use it)
-  does not require ``OLLAMA_API_KEY`` to be set — the key is only read when a
-  call is actually made. This lets tests import agent classes without a key.
+  does not require ``OPENROUTER_API_KEY`` to be set — the key is only read when
+  a call is actually made. This lets tests import agent classes without a key.
 """
 from __future__ import annotations
 
@@ -26,23 +30,31 @@ import os
 from typing import Any, List, Type, TypeVar
 
 import httpx
+from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
 
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "https://ollama.com/v1")
-DEFAULT_MODEL = "glm-5.2"
+# Load .env at import time so DEFAULT_MODEL and the base URL pick up env
+# overrides regardless of whether the caller called load_config() first.
+load_dotenv()
+
+LLM_BASE_URL = os.getenv("CRYPTOCRAT_LLM_BASE_URL", "https://openrouter.ai/api/v1")
+DEFAULT_MODEL = os.getenv("CRYPTOCRAT_MODEL", "z-ai/glm-5.2")
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_TIMEOUT = 120.0
 
+# OpenRouter attribution headers (optional, used for their dashboard rankings).
+ATTRIBUTION_HEADERS = {"X-Title": "cryptocrat"}
+
 
 def get_api_key() -> str:
-    """Read ``OLLAMA_API_KEY`` from the environment, raising only when called."""
-    key = os.getenv("OLLAMA_API_KEY")
+    """Read ``OPENROUTER_API_KEY`` from the environment, raising only when called."""
+    key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise RuntimeError(
-            "OLLAMA_API_KEY environment variable not set. "
-            "Add it to .env: OLLAMA_API_KEY=your_key_here"
+            "OPENROUTER_API_KEY environment variable not set. "
+            "Add it to .env: OPENROUTER_API_KEY=your_key_here"
         )
     return key
 
@@ -172,7 +184,11 @@ async def llm_chat(
     structured outputs use :func:`llm_json` instead.
     """
     key = api_key or get_api_key()
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        **ATTRIBUTION_HEADERS,
+    }
     payload = {
         "model": model,
         "messages": messages,
@@ -184,7 +200,7 @@ async def llm_chat(
         for attempt in range(retries):
             try:
                 resp = await client.post(
-                    f"{OLLAMA_BASE_URL}/chat/completions", headers=headers, json=payload
+                    f"{LLM_BASE_URL}/chat/completions", headers=headers, json=payload
                 )
                 data = resp.json()
                 if "choices" in data:
@@ -221,7 +237,11 @@ async def llm_json(
     structured-output replacement for the old regex parsers.
     """
     key = api_key or get_api_key()
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        **ATTRIBUTION_HEADERS,
+    }
     schema = output_model.model_json_schema()
     schema_hint = (
         "Respond with a single JSON object that conforms to this schema "
@@ -256,7 +276,7 @@ async def llm_json(
         for attempt in range(retries):
             try:
                 resp = await client.post(
-                    f"{OLLAMA_BASE_URL}/chat/completions", headers=headers, json=payload
+                    f"{LLM_BASE_URL}/chat/completions", headers=headers, json=payload
                 )
                 data = resp.json()
                 if "choices" in data:
@@ -318,7 +338,7 @@ async def llm_json(
         for attempt in range(2):
             try:
                 resp = await client.post(
-                    f"{OLLAMA_BASE_URL}/chat/completions", headers=headers, json=payload
+                    f"{LLM_BASE_URL}/chat/completions", headers=headers, json=payload
                 )
                 data = resp.json()
                 if "choices" in data:

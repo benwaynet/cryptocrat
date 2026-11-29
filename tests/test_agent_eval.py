@@ -15,7 +15,7 @@ Two tiers, matching :mod:`cryptocrat.agents.golden_cases`:
   that actually catches model drift; it costs credits and needs the network,
   so it is off by default. Run with::
 
-      CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1 OLLAMA_API_KEY=... \
+      CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1 OPENROUTER_API_KEY=... \
       .venv/bin/python -m pytest tests/test_agent_eval.py -m live
 """
 import asyncio
@@ -123,11 +123,11 @@ live = pytest.mark.live
 LIVE_FLAG = "CRYPTOCRAT_RUN_LIVE_AGENT_EVAL"
 
 def _live_enabled() -> bool:
-    return os.getenv(LIVE_FLAG) == "1" and bool(os.getenv("OLLAMA_API_KEY"))
+    return os.getenv(LIVE_FLAG) == "1" and bool(os.getenv("OPENROUTER_API_KEY"))
 
 
 @live
-@pytest.mark.skipif(not _live_enabled(), reason=f"set {LIVE_FLAG}=1 and OLLAMA_API_KEY to run")
+@pytest.mark.skipif(not _live_enabled(), reason=f"set {LIVE_FLAG}=1 and OPENROUTER_API_KEY to run")
 @pytest.mark.parametrize("case", GOLDEN_CASES, ids=[c.symbol for c in GOLDEN_CASES])
 def test_live_rating_direction_matches(case):
     """Call real LLM on the frozen context; the rating direction must match.

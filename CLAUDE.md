@@ -40,7 +40,7 @@ The project uses `pyproject.toml` for dependency tracking and `pytest` for tests
   ```bash
   pytest
   pytest tests/test_risk_manager.py::TestRiskManager::test_max_drawdown_trips_kill_switch
-  pytest tests/test_agent_eval.py -m live   # opt-in: real Ollama Cloud, needs CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1
+  pytest tests/test_agent_eval.py -m live   # opt-in: real OpenRouter, needs CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1
   ```
 - **Lint** (ruff is configured in `pyproject.toml`, line-length 120, E501 ignored)
   ```bash
@@ -126,35 +126,35 @@ Fire-and-forget wrapper around `python-telegram-bot`. If no token/chat_id is con
 
 Builds a Markdown summary of equity, open positions, recent trades, and reflections, then posts it via `Notifier.send_sync()`. Designed to run as a cron job (suggested: `0 8 * * *`).
 
-With `--analyze-losses` it also runs the batch LLM loss analyzer (`agents/loss_analysis.py`) over recent losing reflections and appends a structured findings section. Options: `--loss-days N` (restrict to last N days), `--loss-limit N` (max trades fed, default 50). Requires `OLLAMA_API_KEY`; degrades to a skip note if the key is missing, the call fails, or there are no losing trades — so the digest never crashes on the optional analysis. Losers are read via `StateDB.get_recent_losing_reflections(limit, days)`.
+With `--analyze-losses` it also runs the batch LLM loss analyzer (`agents/loss_analysis.py`) over recent losing reflections and appends a structured findings section. Options: `--loss-days N` (restrict to last N days), `--loss-limit N` (max trades fed, default 50). Requires `OPENROUTER_API_KEY`; degrades to a skip note if the key is missing, the call fails, or there are no losing trades — so the digest never crashes on the optional analysis. Losers are read via `StateDB.get_recent_losing_reflections(limit, days)`.
 
 ## LLM agents (`cryptocrat/agents/`)
 
 Two distinct agent families live here. They are **standalone tools, not wired into the main trading loop** — the main loop is purely rules-based strategies.
 
-- **Crypto agents** (`context.py`, `sentiment.py`, `debate.py`) — adapted from FinGPT / FinGPT_MultiAgentsRAG. `CryptoSourceRetriever` fetches ranked context snippets (on-chain > news > social, weighted), `SentimentAgent` classifies bullish/bearish/neutral via Ollama Cloud, `DebatePanel` runs a 3-agent multi-round debate. Sources are **simulated** by default. There is no CLI entrypoint — these are library code awaiting integration.
-- **Stock review** (`stock_context.py`, `stock_review.py`, `stock_debate.py`) — uses **real yfinance fundamentals** (P/E, P/B, margins, analyst ratings, price action, balance-sheet health, news) fed to a Ollama Cloud LLM. Has a runnable CLI (`stock_review.py` at the package root, see below).
+- **Crypto agents** (`context.py`, `sentiment.py`, `debate.py`) — adapted from FinGPT / FinGPT_MultiAgentsRAG. `CryptoSourceRetriever` fetches ranked context snippets (on-chain > news > social, weighted), `SentimentAgent` classifies bullish/bearish/neutral via OpenRouter, `DebatePanel` runs a 3-agent multi-round debate. Sources are **simulated** by default. There is no CLI entrypoint — these are library code awaiting integration.
+- **Stock review** (`stock_context.py`, `stock_review.py`, `stock_debate.py`) — uses **real yfinance fundamentals** (P/E, P/B, margins, analyst ratings, price action, balance-sheet health, news) fed to a OpenRouter LLM. Has a runnable CLI (`stock_review.py` at the package root, see below).
 - **Loss analysis** (`loss_analysis.py`) — batch LLM analysis of recent *losing* `reflections` rows; emits a structured `LossAnalysis` (patterns, worst strategy/symbol, testable adjustments). Wired into the digest via `--analyze-losses` (see Daily digest below). Decoupled from the hot loop by design.
 
-### Shared Ollama Cloud client (`agents/llm.py`)
+### Shared OpenRouter client (`agents/llm.py`)
 
-All agent Ollama Cloud calls route through this module — what every agent used to duplicate (API key, endpoint, retry/backoff) plus the determinism contract:
+All agent OpenRouter calls route through this module — what every agent used to duplicate (API key, endpoint, retry/backoff) plus the determinism contract:
 
-- **`groq_json(messages, output_model, ...)`** — requests Ollama Cloud JSON mode (`response_format={"type":"json_object"}`), injects the Pydantic model's JSON schema into the prompt, and validates the response against `output_model`, retrying with a corrective nudge on parse/validation failure. This is the structured-output replacement for the old `[RATING]: ...` regex parsers.
+- **`groq_json(messages, output_model, ...)`** — requests OpenRouter JSON mode (`response_format={"type":"json_object"}`), injects the Pydantic model's JSON schema into the prompt, and validates the response against `output_model`, retrying with a corrective nudge on parse/validation failure. This is the structured-output replacement for the old `[RATING]: ...` regex parsers.
 - **`groq_chat(messages, ...)`** — freeform text, used by debate agents whose opinions are intentionally prose.
-- **Determinism:** default `temperature=0`, `DEFAULT_MODEL = "llama-3.1-8b-instant"` pinned. Bump the model deliberately.
-- **Lazy key resolution:** `OLLAMA_API_KEY` is read only when a call is made (`get_api_key()`), so importing an agent class does not require the key. The old per-module import-time `raise` is gone.
+- **Determinism:** default `temperature=0`, `DEFAULT_MODEL = "z-ai/glm-5.2"` pinned (override with `CRYPTOCRAT_MODEL`). Bump the model deliberately.
+- **Lazy key resolution:** `OPENROUTER_API_KEY` is read only when a call is made (`get_api_key()`), so importing an agent class does not require the key. The old per-module import-time `raise` is gone.
 
 Structured outputs are Pydantic models in `agents/schemas.py`: `StockReviewOutput`, `SentimentOutput`, `DebateConsensus`, `LossAnalysis`. The public result classes (`StockReviewResult`, `SentimentResult`) are built *from* these validated outputs, so a malformed LLM response fails at the schema boundary instead of silently defaulting. The legacy `_parse_output` regex parsers remain as **fallbacks** when a JSON call degrades to freeform text.
 
-Ollama Cloud/yfinance/aiohttp are not in `pyproject.toml` — install them when using the agent layer.
+The LLM client uses `httpx` + `python-dotenv` (already in `pyproject.toml`) and talks to OpenRouter; `yfinance`/`aiohttp` are optional extras — install them when using the stock layer.
 
 ### Agent eval harness (`agents/golden_cases.py`, `tests/test_agent_eval.py`)
 
 Golden cases (frozen yfinance-style contexts + expected rating direction: bullish AAPL, bearish TSLA, neutral MSFT) guard against rating regressions in CI:
 
 - **Plumbing tests (default, CI-safe):** mock `groq_json` to return a canned `StockReviewOutput` and assert `StockReviewAgent` maps it through to the correct `StockReviewResult` and markdown. Catches schema→result→markdown regressions across refactors — no network or API spend.
-- **Live stability tests (`@pytest.mark.live`, opt-in):** call real Ollama Cloud (temp 0, pinned model) on the frozen contexts and assert the rating *direction* matches. This is what catches model drift. Skipped unless `CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1` and `OLLAMA_API_KEY` are set:
+- **Live stability tests (`@pytest.mark.live`, opt-in):** call real OpenRouter (temp 0, pinned model) on the frozen contexts and assert the rating *direction* matches. This is what catches model drift. Skipped unless `CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1` and `OPENROUTER_API_KEY` are set:
   ```bash
   CRYPTOCRAT_RUN_LIVE_AGENT_EVAL=1 .venv/bin/python -m pytest tests/test_agent_eval.py -m live
   ```
@@ -174,12 +174,12 @@ python -m cryptocrat.stock_review --no-telegram       # stdout only
 
 **Pipeline:**
 1. `StockSourceRetriever` (`agents/stock_context.py`) fetches real data from yfinance: fundamentals (P/E, P/B, market cap, revenue, margins, growth), analyst ratings (recommendation, price targets, analyst count), price action (returns, SMA20/50, RSI, volume), financial health (ROE, debt/equity, cash, current ratio, short interest), and news headlines.
-2. `StockReviewAgent` (`agents/stock_review.py`) sends context to Ollama Cloud → structured rating (bullish/bearish/neutral), score, thesis, primary risk, target assessment.
+2. `StockReviewAgent` (`agents/stock_review.py`) sends context to OpenRouter → structured rating (bullish/bearish/neutral), score, thesis, primary risk, target assessment.
 3. Optional `StockDebatePanel` (`agents/stock_debate.py`) — 3 agents (fundamental analyst, bear contrarian, technical analyst) debate over 2 rounds, then synthesize consensus.
 
 **Config** (`config.yaml` → `stock_review`): `symbols` (defaults to universe stocks if empty), `debate` (enable multi-agent debate — slower, more thorough), `telegram` (post review to Telegram).
 
-**Requires:** `OLLAMA_API_KEY` in `.env`, plus `yfinance` installed.
+**Requires:** `OPENROUTER_API_KEY` in `.env`, plus `yfinance` installed.
 
 ## Important behaviors
 

@@ -131,7 +131,7 @@ Rating = Literal["bullish", "bearish", "neutral"]
 
 
 class StockReviewOutput(BaseModel):
-    """Structured output emitted by StockReviewAgent via Ollama Cloud JSON mode."""
+    """Structured output emitted by StockReviewAgent via OpenRouter JSON mode."""
 
     rating: Rating = Field(description="Overall outlook: bullish | bearish | neutral.")
     score: float = Field(
@@ -143,7 +143,7 @@ class StockReviewOutput(BaseModel):
 
 
 class SentimentOutput(BaseModel):
-    """Structured output emitted by SentimentAgent via Ollama Cloud JSON mode."""
+    """Structured output emitted by SentimentAgent via OpenRouter JSON mode."""
 
     sentiment: Rating = Field(description="bullish | bearish | neutral.")
     score: float = Field(
@@ -172,7 +172,7 @@ class DebateConsensus(BaseModel):
 class LossAnalysis(BaseModel):
     """Structured output of the batch loss analyzer (Item 1).
 
-    Produced by feeding recent *losing* reflection rows to Ollama Cloud and asking
+    Produced by feeding recent *losing* reflection rows to OpenRouter and asking
     it to find recurring failure patterns.  Consumed by the digest's
     ``--analyze-losses`` mode.
     """
@@ -220,7 +220,7 @@ class StockCandidate(BaseModel):
 
 
 class StockScreenerOutput(BaseModel):
-    """Structured output emitted by StockScreenerAgent via Ollama Cloud JSON mode."""
+    """Structured output emitted by StockScreenerAgent via OpenRouter JSON mode."""
 
     market_overview: str = Field(
         description="2-3 sentence summary of overall market conditions."

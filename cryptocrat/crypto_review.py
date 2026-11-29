@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,12 +36,9 @@ async def run_crypto_scanner(
     cfg=None,
 ) -> str:
     """Run the crypto scanner and return formatted markdown."""
-    api_key = os.getenv("OLLAMA_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "OLLAMA_API_KEY environment variable not set. "
-            "Add it to .env: OLLAMA_API_KEY=your_key_here"
-        )
+    from cryptocrat.agents.llm import get_api_key
+
+    api_key = get_api_key()
 
     print("🔍 Crypto Scanner: scanning market for opportunities...", flush=True)
 
@@ -130,7 +126,7 @@ def format_crypto_scanner_markdown(result: CryptoScannerOutput, market_data: dic
         lines.append("No crypto candidates identified in this scan.")
         lines.append("")
 
-    lines.append("_Data: CoinGecko + FailoverClient · Analysis: Ollama Cloud LLM_")
+    lines.append("_Data: CoinGecko + FailoverClient · Analysis: OpenRouter LLM_")
 
     return "\n".join(lines)
 
