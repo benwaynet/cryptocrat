@@ -1,0 +1,1207 @@
+{
+  "generated": "2026-12-01",
+  "rules": {
+    "entry": "close <= 20d-high*(1-dip) and RSI14 < 35.0",
+    "take_profit_pct": 3.0,
+    "stop_pct": 2.0,
+    "rsi_exit": 60.0,
+    "max_hold_bars": 10,
+    "period": "3y",
+    "prices": "yfinance daily, auto-adjusted"
+  },
+  "caveats": [
+    "Single 3y window; a trending/bull regime flatters mean reversion.",
+    "Per-symbol trade counts are small (n<20 for most); treat rankings as indicative, not established.",
+    "No slippage, no commission, no borrow/financing modelled.",
+    "breakeven_win_rate_pct is stop/(stop+tp) -- the win rate needed just to break even."
+  ],
+  "results": [
+    {
+      "symbol": "F",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 14,
+      "win_rate_pct": 57.1,
+      "avg_ret_pct": 1.68,
+      "median_ret_pct": 3.29,
+      "avg_bars_held": 3.7,
+      "exits": {
+        "target": 8,
+        "stop": 6,
+        "rsi": 0,
+        "time": 0
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 17.1,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-18",
+          "entry": 9.1315,
+          "ret_pct": 3.46,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2024-05-29",
+          "entry": 9.9841,
+          "ret_pct": 4.93,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-07-25",
+          "entry": 9.6386,
+          "ret_pct": -2.87,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2024-08-09",
+          "entry": 8.859,
+          "ret_pct": -2.38,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-12-16",
+          "entry": 8.8816,
+          "ret_pct": -3.0,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2025-01-02",
+          "entry": 8.5793,
+          "ret_pct": 3.11,
+          "exit": "target",
+          "bars_held": 8
+        },
+        {
+          "entry_date": "2025-02-06",
+          "entry": 8.2326,
+          "ret_pct": 3.6,
+          "exit": "target",
+          "bars_held": 7
+        },
+        {
+          "entry_date": "2025-04-08",
+          "entry": 7.9783,
+          "ret_pct": 9.32,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-03-05",
+          "entry": 11.9114,
+          "ret_pct": -2.43,
+          "exit": "stop",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-03-20",
+          "entry": 11.1199,
+          "ret_pct": -2.69,
+          "exit": "stop",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2026-05-04",
+          "entry": 11.1006,
+          "ret_pct": 5.83,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-09-24",
+          "entry": 12.449,
+          "ret_pct": -2.38,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-10-12",
+          "entry": 11.8562,
+          "ret_pct": 3.58,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-11-17",
+          "entry": 11.34,
+          "ret_pct": 5.38,
+          "exit": "target",
+          "bars_held": 5
+        }
+      ]
+    },
+    {
+      "symbol": "SOFI",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 12,
+      "win_rate_pct": 50.0,
+      "avg_ret_pct": -0.48,
+      "median_ret_pct": -0.47,
+      "avg_bars_held": 2.5,
+      "exits": {
+        "target": 5,
+        "stop": 6,
+        "rsi": 0,
+        "time": 1
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 10.0,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-18",
+          "entry": 7.41,
+          "ret_pct": 6.88,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-06-18",
+          "entry": 6.42,
+          "ret_pct": 1.56,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-03-06",
+          "entry": 12.45,
+          "ret_pct": -10.2,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2025-04-04",
+          "entry": 9.57,
+          "ret_pct": 3.03,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-01-30",
+          "entry": 22.81,
+          "ret_pct": -3.2,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-02-17",
+          "entry": 19.51,
+          "ret_pct": -2.51,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-03-12",
+          "entry": 17.7,
+          "ret_pct": -2.94,
+          "exit": "stop",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-03-27",
+          "entry": 15.23,
+          "ret_pct": 4.27,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-04-29",
+          "entry": 15.525,
+          "ret_pct": 3.7,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-07-29",
+          "entry": 15.25,
+          "ret_pct": 8.0,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-10-12",
+          "entry": 15.23,
+          "ret_pct": -6.63,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-11-19",
+          "entry": 13.53,
+          "ret_pct": -7.76,
+          "exit": "stop",
+          "bars_held": 1
+        }
+      ]
+    },
+    {
+      "symbol": "T",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 12,
+      "win_rate_pct": 58.3,
+      "avg_ret_pct": 0.65,
+      "median_ret_pct": 3.04,
+      "avg_bars_held": 4.8,
+      "exits": {
+        "target": 7,
+        "stop": 4,
+        "rsi": 0,
+        "time": 1
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 18.3,
+      "trade_log": [
+        {
+          "entry_date": "2024-04-12",
+          "entry": 14.4934,
+          "ret_pct": 3.07,
+          "exit": "target",
+          "bars_held": 8
+        },
+        {
+          "entry_date": "2025-01-10",
+          "entry": 20.0661,
+          "ret_pct": 3.69,
+          "exit": "target",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2025-10-01",
+          "entry": 26.0153,
+          "ret_pct": -6.1,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-10-22",
+          "entry": 24.3865,
+          "ret_pct": -3.64,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-12-09",
+          "entry": 23.3938,
+          "ret_pct": -0.2,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-01-13",
+          "entry": 22.4996,
+          "ret_pct": 3.3,
+          "exit": "target",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-04-13",
+          "entry": 24.9891,
+          "ret_pct": 3.08,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-05-11",
+          "entry": 24.2671,
+          "ret_pct": -3.38,
+          "exit": "stop",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-06-03",
+          "entry": 22.9791,
+          "ret_pct": -3.31,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-06-18",
+          "entry": 21.4764,
+          "ret_pct": 3.63,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-10-09",
+          "entry": 22.18,
+          "ret_pct": 3.02,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-10-26",
+          "entry": 20.85,
+          "ret_pct": 4.7,
+          "exit": "target",
+          "bars_held": 7
+        }
+      ]
+    },
+    {
+      "symbol": "KHC",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 16,
+      "win_rate_pct": 37.5,
+      "avg_ret_pct": -0.03,
+      "median_ret_pct": -1.51,
+      "avg_bars_held": 5.2,
+      "exits": {
+        "target": 6,
+        "stop": 8,
+        "rsi": 0,
+        "time": 2
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": -2.5,
+      "trade_log": [
+        {
+          "entry_date": "2024-02-14",
+          "entry": 29.2382,
+          "ret_pct": 4.27,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2024-05-29",
+          "entry": 30.0057,
+          "ret_pct": -2.07,
+          "exit": "stop",
+          "bars_held": 8
+        },
+        {
+          "entry_date": "2024-06-13",
+          "entry": 28.4992,
+          "ret_pct": -0.98,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2024-07-01",
+          "entry": 27.9036,
+          "ret_pct": 3.08,
+          "exit": "target",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2024-10-30",
+          "entry": 29.8804,
+          "ret_pct": -2.7,
+          "exit": "stop",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2024-11-14",
+          "entry": 28.1618,
+          "ret_pct": -2.04,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-12-19",
+          "entry": 27.0029,
+          "ret_pct": -0.17,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-01-08",
+          "entry": 26.6082,
+          "ret_pct": -3.88,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-04-08",
+          "entry": 25.1627,
+          "ret_pct": 5.09,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-05-14",
+          "entry": 24.6901,
+          "ret_pct": -2.47,
+          "exit": "stop",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2025-06-16",
+          "entry": 23.7883,
+          "ret_pct": 3.18,
+          "exit": "target",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-10-29",
+          "entry": 22.8179,
+          "ret_pct": -2.71,
+          "exit": "stop",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2025-12-23",
+          "entry": 22.5336,
+          "ret_pct": 3.08,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-01-21",
+          "entry": 21.2976,
+          "ret_pct": 3.57,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-03-12",
+          "entry": 21.5874,
+          "ret_pct": -2.55,
+          "exit": "stop",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-09-29",
+          "entry": 23.45,
+          "ret_pct": -3.11,
+          "exit": "stop",
+          "bars_held": 1
+        }
+      ]
+    },
+    {
+      "symbol": "PFE",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 9,
+      "win_rate_pct": 44.4,
+      "avg_ret_pct": 0.23,
+      "median_ret_pct": -0.19,
+      "avg_bars_held": 4.6,
+      "exits": {
+        "target": 4,
+        "stop": 4,
+        "rsi": 0,
+        "time": 1
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 4.4,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-30",
+          "entry": 22.5899,
+          "ret_pct": -0.19,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2024-03-04",
+          "entry": 21.6451,
+          "ret_pct": 5.02,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-04-12",
+          "entry": 21.6201,
+          "ret_pct": -2.32,
+          "exit": "stop",
+          "bars_held": 9
+        },
+        {
+          "entry_date": "2024-11-04",
+          "entry": 23.891,
+          "ret_pct": -2.25,
+          "exit": "stop",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2024-11-19",
+          "entry": 21.9373,
+          "ret_pct": 4.26,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2025-04-01",
+          "entry": 21.8024,
+          "ret_pct": -6.4,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-04-16",
+          "entry": 19.5813,
+          "ret_pct": 3.36,
+          "exit": "target",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-06-23",
+          "entry": 23.9454,
+          "ret_pct": -2.75,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-11-19",
+          "entry": 27.54,
+          "ret_pct": 3.34,
+          "exit": "target",
+          "bars_held": 3
+        }
+      ]
+    },
+    {
+      "symbol": "VZ",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 10,
+      "win_rate_pct": 30.0,
+      "avg_ret_pct": -1.06,
+      "median_ret_pct": -2.13,
+      "avg_bars_held": 4.1,
+      "exits": {
+        "target": 2,
+        "stop": 6,
+        "rsi": 0,
+        "time": 2
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": -10.0,
+      "trade_log": [
+        {
+          "entry_date": "2024-10-22",
+          "entry": 36.4042,
+          "ret_pct": 3.28,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-12-17",
+          "entry": 35.7726,
+          "ret_pct": -2.08,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-01-06",
+          "entry": 34.7463,
+          "ret_pct": -2.85,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-10-06",
+          "entry": 38.1978,
+          "ret_pct": -2.18,
+          "exit": "stop",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2025-10-22",
+          "entry": 37.3167,
+          "ret_pct": -3.52,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-04-10",
+          "entry": 44.5768,
+          "ret_pct": -2.19,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-06-04",
+          "entry": 43.444,
+          "ret_pct": 4.64,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-06-30",
+          "entry": 40.9944,
+          "ret_pct": 2.88,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-09-22",
+          "entry": 45.7405,
+          "ret_pct": -1.01,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-10-07",
+          "entry": 45.0709,
+          "ret_pct": -7.59,
+          "exit": "stop",
+          "bars_held": 2
+        }
+      ]
+    },
+    {
+      "symbol": "XLU",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 10,
+      "win_rate_pct": 70.0,
+      "avg_ret_pct": 0.88,
+      "median_ret_pct": 0.77,
+      "avg_bars_held": 6.2,
+      "exits": {
+        "target": 4,
+        "stop": 3,
+        "rsi": 0,
+        "time": 3
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 30.0,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-17",
+          "entry": 28.4849,
+          "ret_pct": -2.87,
+          "exit": "stop",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2024-12-16",
+          "entry": 36.3736,
+          "ret_pct": -2.77,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2025-04-04",
+          "entry": 35.7412,
+          "ret_pct": 4.24,
+          "exit": "target",
+          "bars_held": 6
+        },
+        {
+          "entry_date": "2025-09-08",
+          "entry": 39.8959,
+          "ret_pct": 3.49,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2025-12-08",
+          "entry": 41.5354,
+          "ret_pct": 0.16,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-05-15",
+          "entry": 43.2735,
+          "ret_pct": 3.37,
+          "exit": "target",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-08-05",
+          "entry": 43.3413,
+          "ret_pct": 0.82,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-08-21",
+          "entry": 42.4578,
+          "ret_pct": 0.72,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-09-14",
+          "entry": 41.5147,
+          "ret_pct": -2.06,
+          "exit": "stop",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-09-29",
+          "entry": 39.71,
+          "ret_pct": 3.65,
+          "exit": "target",
+          "bars_held": 5
+        }
+      ]
+    },
+    {
+      "symbol": "FXI",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 10,
+      "win_rate_pct": 50.0,
+      "avg_ret_pct": 0.11,
+      "median_ret_pct": 0.54,
+      "avg_bars_held": 4.3,
+      "exits": {
+        "target": 4,
+        "stop": 4,
+        "rsi": 0,
+        "time": 2
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 10.0,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-08",
+          "entry": 21.8141,
+          "ret_pct": -2.01,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-08-06",
+          "entry": 23.6389,
+          "ret_pct": 3.51,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2025-04-04",
+          "entry": 31.6997,
+          "ret_pct": -8.37,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-10-10",
+          "entry": 37.6358,
+          "ret_pct": 3.13,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-02-26",
+          "entry": 37.1113,
+          "ret_pct": -3.56,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-03-20",
+          "entry": 34.898,
+          "ret_pct": 1.11,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-06-17",
+          "entry": 33.65,
+          "ret_pct": -2.44,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-10-02",
+          "entry": 33.19,
+          "ret_pct": 3.16,
+          "exit": "target",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-10-22",
+          "entry": 32.45,
+          "ret_pct": 6.59,
+          "exit": "target",
+          "bars_held": 9
+        },
+        {
+          "entry_date": "2026-11-19",
+          "entry": 31.79,
+          "ret_pct": -0.03,
+          "exit": "time",
+          "bars_held": 6
+        }
+      ]
+    },
+    {
+      "symbol": "EWZ",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 15,
+      "win_rate_pct": 53.3,
+      "avg_ret_pct": 0.12,
+      "median_ret_pct": 0.4,
+      "avg_bars_held": 4.3,
+      "exits": {
+        "target": 6,
+        "stop": 7,
+        "rsi": 0,
+        "time": 2
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 13.3,
+      "trade_log": [
+        {
+          "entry_date": "2024-04-16",
+          "entry": 26.1484,
+          "ret_pct": 3.09,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2024-05-28",
+          "entry": 26.4266,
+          "ret_pct": -2.63,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2024-06-12",
+          "entry": 24.4611,
+          "ret_pct": 1.84,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2024-08-05",
+          "entry": 24.1288,
+          "ret_pct": 3.76,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-11-01",
+          "entry": 24.2545,
+          "ret_pct": 4.0,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-11-21",
+          "entry": 24.1737,
+          "ret_pct": -5.2,
+          "exit": "stop",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2024-12-09",
+          "entry": 22.9255,
+          "ret_pct": 3.84,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2024-12-26",
+          "entry": 21.3459,
+          "ret_pct": 0.4,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-04-07",
+          "entry": 22.5015,
+          "ret_pct": -2.13,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-10-10",
+          "entry": 27.553,
+          "ret_pct": 3.2,
+          "exit": "target",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-05-13",
+          "entry": 36.4332,
+          "ret_pct": -2.42,
+          "exit": "stop",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2026-06-03",
+          "entry": 34.3133,
+          "ret_pct": -2.74,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-08-12",
+          "entry": 33.86,
+          "ret_pct": 3.54,
+          "exit": "target",
+          "bars_held": 7
+        },
+        {
+          "entry_date": "2026-10-26",
+          "entry": 34.15,
+          "ret_pct": -2.96,
+          "exit": "stop",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-11-10",
+          "entry": 32.15,
+          "ret_pct": -3.83,
+          "exit": "stop",
+          "bars_held": 4
+        }
+      ]
+    },
+    {
+      "symbol": "SLV",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 12,
+      "win_rate_pct": 58.3,
+      "avg_ret_pct": 1.23,
+      "median_ret_pct": 3.05,
+      "avg_bars_held": 3.6,
+      "exits": {
+        "target": 6,
+        "stop": 4,
+        "rsi": 0,
+        "time": 2
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 18.3,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-03",
+          "entry": 21.06,
+          "ret_pct": -1.19,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2024-01-19",
+          "entry": 20.67,
+          "ret_pct": -2.18,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-07-25",
+          "entry": 25.41,
+          "ret_pct": 3.86,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2024-12-19",
+          "entry": 26.52,
+          "ret_pct": 2.71,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-04-04",
+          "entry": 27.08,
+          "ret_pct": 3.62,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-03-20",
+          "entry": 61.52,
+          "ret_pct": 6.0,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-06-09",
+          "entry": 59.01,
+          "ret_pct": -2.29,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-06-25",
+          "entry": 52.36,
+          "ret_pct": 5.08,
+          "exit": "target",
+          "bars_held": 5
+        },
+        {
+          "entry_date": "2026-07-16",
+          "entry": 50.39,
+          "ret_pct": 5.34,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-10-14",
+          "entry": 50.22,
+          "ret_pct": 3.39,
+          "exit": "target",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-10-29",
+          "entry": 47.28,
+          "ret_pct": -5.67,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-11-13",
+          "entry": 44.13,
+          "ret_pct": -3.94,
+          "exit": "stop",
+          "bars_held": 1
+        }
+      ]
+    },
+    {
+      "symbol": "BAC",
+      "dip_pct": 3.0,
+      "bars": 750,
+      "window": "2023-12-04..2026-11-30",
+      "trades": 15,
+      "win_rate_pct": 53.3,
+      "avg_ret_pct": 0.92,
+      "median_ret_pct": 3.01,
+      "avg_bars_held": 3.7,
+      "exits": {
+        "target": 8,
+        "stop": 6,
+        "rsi": 0,
+        "time": 1
+      },
+      "breakeven_win_rate_pct": 40.0,
+      "edge": "win_rate - breakeven",
+      "edge_pct": 13.3,
+      "trade_log": [
+        {
+          "entry_date": "2024-01-17",
+          "entry": 29.8305,
+          "ret_pct": 3.05,
+          "exit": "target",
+          "bars_held": 4
+        },
+        {
+          "entry_date": "2024-08-02",
+          "entry": 35.7168,
+          "ret_pct": -2.47,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2024-12-18",
+          "entry": 41.8443,
+          "ret_pct": 3.01,
+          "exit": "target",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2025-02-25",
+          "entry": 42.2676,
+          "ret_pct": 4.92,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-03-12",
+          "entry": 38.6332,
+          "ret_pct": 3.83,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-04-03",
+          "entry": 36.0293,
+          "ret_pct": -7.6,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2025-08-07",
+          "entry": 43.7392,
+          "ret_pct": 5.74,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2025-10-10",
+          "entry": 47.6346,
+          "ret_pct": 7.46,
+          "exit": "target",
+          "bars_held": 3
+        },
+        {
+          "entry_date": "2026-02-24",
+          "entry": 49.6144,
+          "ret_pct": 3.75,
+          "exit": "target",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-03-12",
+          "entry": 46.6484,
+          "ret_pct": 3.44,
+          "exit": "target",
+          "bars_held": 9
+        },
+        {
+          "entry_date": "2026-09-14",
+          "entry": 59.47,
+          "ret_pct": -2.64,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-09-29",
+          "entry": 54.96,
+          "ret_pct": -2.24,
+          "exit": "stop",
+          "bars_held": 2
+        },
+        {
+          "entry_date": "2026-10-14",
+          "entry": 51.39,
+          "ret_pct": -1.05,
+          "exit": "time",
+          "bars_held": 10
+        },
+        {
+          "entry_date": "2026-10-29",
+          "entry": 51.14,
+          "ret_pct": -2.21,
+          "exit": "stop",
+          "bars_held": 1
+        },
+        {
+          "entry_date": "2026-11-19",
+          "entry": 48.57,
+          "ret_pct": -3.15,
+          "exit": "stop",
+          "bars_held": 1
+        }
+      ]
+    }
+  ]
+}

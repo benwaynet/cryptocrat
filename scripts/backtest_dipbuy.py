@@ -114,10 +114,15 @@ def main():
     ap.add_argument("--period", default="3y")
     ap.add_argument("--out-dir", default="backtests")
     ap.add_argument("--tag", default="", help="suffix for the output filename")
+    ap.add_argument("--symbols", default="", help="comma-separated; overrides the default universe")
+    ap.add_argument("--dip", type=float, default=0.0, help="force one dip threshold for every symbol")
     args = ap.parse_args()
 
     results = []
-    for sym, dips in DEFAULT_SYMBOLS.items():
+    universe = DEFAULT_SYMBOLS
+    if args.symbols:
+        universe = {s.strip().upper(): [args.dip or 0.03] for s in args.symbols.split(",") if s.strip()}
+    for sym, dips in universe.items():
         for dip in dips:
             r = backtest_symbol(sym, dip, args.tp, args.stop,
                                 args.rsi_in, args.rsi_out, args.max_hold, args.period)
